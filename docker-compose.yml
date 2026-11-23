@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    container_name: priisk-catalog-extractor
+    ports:
+      - "8000:8000"
+    volumes:
+      # Секреты не попадают в образ — файл подключается при запуске
+      - ./config.json:/app/config.json:ro
+    environment:
+      CONFIG_PATH: /app/config.json
+      # Любой параметр можно переопределить переменной окружения, например:
+      # MAIL_DRY_RUN: "true"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

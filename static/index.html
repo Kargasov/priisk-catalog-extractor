@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>прИИск — добавить ИИ-решение в каталог</title>
+<style>
+  :root {
+    /* Цвета платформы прИИск */
+    --bg: #f9fafb; --card: #ffffff; --ink: #111827; --muted: #4c515c;
+    --accent: #1e6f5c; --accent-dark: #0f3b2c; --accent-soft: #e0f2fe; --accent-tint: #e8f3f0;
+    --focus: #91b8af; --line: #e5e7eb; --field: #b9c0c9; --field-hover: #8a929d;
+    --err-bg: #fdecea; --err: #a3271a; --ok-bg: #eaf6ec; --ok: #22663a;
+    --warn-bg: #fff7e6; --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 48px 16px;
+  }
+  main { width: 100%; max-width: 720px; }
+  .logo { font-weight: 800; font-size: 24px; margin-bottom: 4px; color: var(--accent-dark); }
+  .logo b { color: var(--ink); }
+  .logo span {
+    color: var(--accent); background: var(--accent-soft);
+    border-radius: 999px; padding: 0 8px; margin-left: 2px;
+  }
+  h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.04);
+  }
+  h2 { font-size: 18px; margin: 28px 0 4px; }
+  h2:first-of-type { margin-top: 8px; }
+  h2 small, .sub { font-weight: 400; font-size: 14px; color: var(--muted); }
+  .sub { margin: 0 0 8px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 16px 0 6px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input, textarea, select {
+    width: 100%; font: inherit; color: inherit; padding: 10px 12px;
+    border: 1.5px solid var(--field); border-radius: 8px; background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select { cursor: pointer; }
+  textarea { min-height: 96px; resize: vertical; }
+  input:hover, textarea:hover, select:hover { border-color: var(--field-hover); }
+  input:focus, textarea:focus, select:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(30, 111, 92, .18);
+  }
+  [aria-invalid="true"] { border-color: var(--err) !important; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .actions { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 11px 26px; cursor: pointer;
+    background: var(--accent); color: #fff;
+  }
+  button:hover { background: var(--accent-dark); }
+  button:disabled { opacity: .55; cursor: progress; }
+  button.ghost { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+  button.ghost:hover { background: var(--accent-tint); color: var(--accent-dark); }
+  .msg { border-radius: 8px; padding: 12px 14px; margin-top: 16px; }
+  .msg.error { background: var(--err-bg); color: var(--err); }
+  .msg.warn { background: var(--warn-bg); color: var(--warn); margin: 0 0 12px; }
+  .msg.warn ul { margin: 6px 0 0; padding-left: 20px; }
+  .loader { display: flex; align-items: center; gap: 12px; margin-top: 18px; color: var(--muted); }
+  .spinner {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .source { font-size: 14px; color: var(--muted); word-break: break-all; margin-bottom: 12px; }
+  .source a { color: var(--accent); }
+  /* «изменить» — маленькая кнопка в виде ссылки */
+  button.link {
+    background: none; border: 0; border-radius: 4px; padding: 0 2px; margin-left: 6px;
+    font: inherit; font-size: 14px; font-weight: 600; color: var(--accent);
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+  button.link:hover { background: none; color: var(--accent-dark); }
+  button.link:focus-visible { outline: 2px solid var(--focus); }
+
+  /* Варианты «куда добавить» */
+  .options { display: grid; gap: 10px; margin-top: 10px; }
+  .option {
+    display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start;
+    margin: 0; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px;
+    font-weight: 400; cursor: pointer; background: #fff;
+  }
+  .option:hover { border-color: var(--focus); }
+  .option:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+  .option input {
+    width: 18px; height: 18px; margin: 3px 0 0; padding: 0; border: 0;
+    accent-color: var(--accent); cursor: pointer;
+  }
+  .option input:focus { outline: none; box-shadow: none; }
+  /* для навигации с клавиатуры подсвечиваем всю карточку, а не кружок */
+  .option:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(30, 111, 92, .18); }
+  .option .title { font-weight: 700; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  .option .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .option .desc { font-size: 14px; margin-top: 4px; }
+  .badge {
+    font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px;
+    background: var(--accent-soft); color: var(--accent-dark); white-space: nowrap;
+  }
+  .badge.best { background: var(--accent); color: #fff; }
+  .option.new .title { color: var(--accent-dark); }
+
+  .done { text-align: center; padding: 40px 24px; }
+  .done .big { margin-bottom: 8px; }
+  .done svg { animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">пр<b>ИИ</b><span>ск</span></div>
+  <h1>Добавить ИИ-решение в каталог</h1>
+  <p class="lead">Вставьте ссылку на сайт вашего продукта — мы извлечём данные, найдём подходящее ИИ-решение в каталоге, вы проверите карточку, и она уйдёт на согласование.</p>
+
+  <!-- Шаг 1. Ввод ссылки -->
+  <section id="step-url" class="panel">
+    <form id="url-form" novalidate>
+      <label for="url" style="margin-top:0">Ссылка на сайт продукта</label>
+      <input id="url" name="url" type="url" placeholder="https://example-ai.ru/product" autocomplete="url" required>
+      <div class="hint">Адрес должен начинаться с http:// или https://</div>
+      <div class="actions">
+        <button id="extract-btn" type="submit">Заполнить</button>
+      </div>
+    </form>
+    <div id="loader" class="loader" hidden><div class="spinner"></div><span>Извлекаем данные и ищем похожие решения в каталоге…</span></div>
+    <div id="url-msg" class="msg error" role="alert" hidden></div>
+  </section>
+
+  <!-- Шаг 2. Проверка карточки -->
+  <section id="step-card" class="panel" hidden>
+    <form id="card-form" novalidate>
+      <div class="source">Источник: <a id="source-link" target="_blank" rel="noopener"></a>
+        <button id="change-url" type="button" class="link">изменить</button></div>
+      <div id="catalog-warning" class="msg warn" hidden></div>
+      <div id="duplicates" class="msg warn" hidden></div>
+
+      <h2>1. Ваш продукт <small>— станет реализацией в каталоге</small></h2>
+      <label for="i-name">Название продукта</label>
+      <input id="i-name" maxlength="300" required>
+      <div class="row">
+        <div>
+          <label for="i-vendor">Компания</label>
+          <input id="i-vendor" maxlength="200">
+        </div>
+        <div>
+          <label for="i-ugt">УГТ продукта <small>уровень готовности</small></label>
+          <select id="i-ugt" required></select>
+        </div>
+      </div>
+      <div id="ugt-hint" class="hint"></div>
+      <label for="i-result">Что делает и какой результат <small id="result-count"></small></label>
+      <textarea id="i-result" maxlength="1000"></textarea>
+
+      <h2>2. Куда добавить</h2>
+      <p class="sub">ИИ-решение в каталоге — это задача (например, «Контроль качества металлопроката с помощью CV»), а продукты — её реализации. Выберите подходящее решение.</p>
+      <div id="options" class="options" role="radiogroup" aria-label="ИИ-решение каталога"></div>
+
+      <!-- 3. Новое решение — только если выбрано «Моего решения нет» -->
+      <div id="new-solution" hidden>
+        <h2>3. Новое ИИ-решение</h2>
+        <p class="sub">Опишите задачу в целом, а не только ваш продукт: решение увидят все посетители каталога.</p>
+        <label for="s-name">Название решения</label>
+        <input id="s-name" maxlength="300">
+        <label for="s-short">Краткое описание <small>одна строка для плитки каталога</small></label>
+        <input id="s-short" maxlength="300">
+        <label for="s-full">Полное описание</label>
+        <textarea id="s-full" maxlength="3000"></textarea>
+        <div class="row">
+          <div>
+            <label for="s-industry">Отрасль</label>
+            <select id="s-industry"></select>
+          </div>
+          <div>
+            <label for="s-direction">Направление</label>
+            <select id="s-direction"></select>
+            <input id="s-direction-other" maxlength="150" placeholder="Впишите своё направление" hidden style="margin-top:8px">
+            <div id="direction-hint" class="hint"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="s-type">Тип <small>масштаб решения</small></label>
+            <select id="s-type"></select>
+          </div>
+          <div id="s-sub-box">
+            <label for="s-sub">Подтип <small>для точечных решений</small></label>
+            <select id="s-sub"></select>
+          </div>
+        </div>
+        <div id="s-type-hint" class="hint"></div>
+        <div class="row">
+          <div>
+            <label for="s-ugt">УГТ решения</label>
+            <select id="s-ugt"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="submit-btn" type="submit">Отправить на согласование</button>
+      </div>
+    </form>
+    <div id="card-loader" class="loader" hidden><div class="spinner"></div><span>Отправляем…</span></div>
+    <div id="card-msg" class="msg error" role="alert" hidden></div>
+  </section>
+
+  <!-- Шаг 3. Готово -->
+  <section id="step-done" class="panel done" hidden>
+    <div class="big">
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="32" fill="#e8f3f0"/>
+        <circle cx="32" cy="32" r="24" fill="#1e6f5c"/>
+        <path d="M21 33 l7 7 l15 -15" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <p><strong>Спасибо! Карточка отправлена на проверку. Мы свяжемся с вами.</strong></p>
+    <p id="done-detail" class="hint"></p>
+    <div class="actions" style="justify-content:center">
+      <button id="again-btn" type="button" class="ghost">Добавить ещё одно решение</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const steps = { url: $("step-url"), card: $("step-card"), done: $("step-done") };
+  const NEW = "__new";
+  const OTHER = "__other";
+
+  // Уровни готовности технологий (УГТ) — подсказки для выбора
+  const UGT = {
+    1: "базовые принципы", 2: "концепция", 3: "концепция подтверждена",
+    4: "лабораторный макет", 5: "макет в условиях, близких к реальным", 6: "пилот в реальных условиях",
+    7: "опытная эксплуатация", 8: "продукт внедрён", 9: "серийное применение",
+  };
+  const plural = (n, one, few, many) =>
+    n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+  const UGT_GROUPS = [["Идеи (УГТ 1–3)", [1, 2, 3]], ["Пилоты (УГТ 4–6)", [4, 5, 6]], ["Продукты (УГТ 7–9)", [7, 8, 9]]];
+  const FALLBACK_INDUSTRIES = ["Горная добыча", "Металлургия", "Строительство", "Общая", "Машиностроение"];
+  // Типы как на priisk.pro: масштаб решения и подтип точечного
+  const MAIN_TYPES = [["point", "Точечное решение"], ["agent", "Автономный агент"], ["platform", "Комплексная платформа"]];
+  const POINT_SUBS = [
+    ["analytical", "Аналитическое"], ["perceptual", "Перцептивное"],
+    ["generative", "Генеративное"], ["recommendation", "Рекомендательное"],
+  ];
+  const SUB_HINTS = {
+    analytical: "Аналитическое: прогнозы, поиск аномалий, предиктивная аналитика.",
+    perceptual: "Перцептивное: компьютерное зрение, распознавание, видеоаналитика.",
+    generative: "Генеративное: языковые модели, чат-боты, генерация текстов, NLP.",
+    recommendation: "Рекомендательное: советчики оператору, подбор режимов и параметров.",
+  };
+  const TYPE_HINTS = {
+    point: "Узкоспециализированное решение для одной конкретной задачи.",
+    agent: "Автономный агент сам управляет техникой или процессом без участия человека.",
+    platform: "Комплексная платформа объединяет несколько ИИ-модулей для сквозной автоматизации.",
+  };
+
+  let state = { url: "", data: null, directions: {} };
+
+  function show(step) { Object.entries(steps).forEach(([k, el]) => (el.hidden = k !== step)); }
+  function setMsg(el, text) { el.textContent = text || ""; el.hidden = !text; }
+  function setBusy(btn, loader, busy) { btn.disabled = busy; loader.hidden = !busy; }
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    Object.entries(attrs).forEach(([k, v]) => (k === "class" ? (node.className = v) : node.setAttribute(k, v)));
+    children.flat().forEach((c) => c != null && node.append(c));
+    return node;
+  }
+
+  function isValidUrl(value) {
+    if (!/^https?:\/\//i.test(value)) return false;
+    try { const u = new URL(value); return !!u.hostname && u.hostname.includes("."); }
+    catch { return false; }
+  }
+
+  async function api(path, body) {
+    let resp;
+    try {
+      resp = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      throw new Error("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    }
+    let data = null;
+    try { data = await resp.json(); } catch { /* не JSON */ }
+    if (!resp.ok || !data || data.status !== "ok") {
+      throw new Error((data && data.message) || `Ошибка сервера (${resp.status}). Попробуйте позже.`);
+    }
+    return data;
+  }
+
+  // ---------- заполнение выпадающих списков
+  function fillUgt(select, value) {
+    select.replaceChildren(el("option", { value: "" }, "— выберите —"));
+    UGT_GROUPS.forEach(([label, levels]) => {
+      select.append(el("optgroup", { label }, levels.map((n) => el("option", { value: String(n) }, `${n} — ${UGT[n]}`))));
+    });
+    select.value = value ? String(value) : "";
+  }
+  function fillSelect(select, items, value) {
+    select.replaceChildren(...items.map(([v, label]) => el("option", { value: v }, label)));
+    if (value && !items.some(([v]) => v === value)) select.append(el("option", { value }, value));
+    select.value = value || items[0][0];
+  }
+  // Направления: сначала выбранной отрасли, затем все остальные из каталога, в конце «Другое»
+  function fillDirections(industry, value) {
+    const own = state.directions[industry] || [];
+    const rest = [...new Set(Object.values(state.directions).flat())]
+      .filter((d) => !own.includes(d)).sort((a, b) => a.localeCompare(b, "ru"));
+    const all = [...own, ...rest];
+    const select = $("s-direction");
+    const opt = (d) => el("option", { value: d }, d);
+    select.replaceChildren(el("option", { value: "" }, "— выберите —"));
+    if (own.length) select.append(el("optgroup", { label: `Отрасль «${industry}»` }, own.map(opt)));
+    if (rest.length) select.append(el("optgroup", { label: own.length ? "Другие направления каталога" : "Направления каталога" }, rest.map(opt)));
+    select.append(el("option", { value: OTHER }, "Другое — впишу сам"));
+
+    if (value && all.includes(value)) {
+      select.value = value;
+    } else if (value || !all.length) {
+      select.value = OTHER;
+      $("s-direction-other").value = value || "";
+    } else {
+      select.value = "";
+    }
+    $("direction-hint").textContent = all.length ? "" :
+      "Список направлений не загрузился: каталог priisk.pro недоступен. Впишите направление сами.";
+    toggleOtherDirection();
+  }
+  function toggleOtherDirection() {
+    $("s-direction-other").hidden = $("s-direction").value !== OTHER;
+  }
+  function directionValue() {
+    const v = $("s-direction").value;
+    return v === OTHER ? $("s-direction-other").value.trim() : v;
+  }
+
+  // ---------- шаг 2: построение формы по ответу /extract
+  function renderCard(data) {
+    const impl = data.implementation, draft = data.solution_draft, cat = data.catalog || {};
+    state.directions = cat.directions || {};
+
+    $("source-link").textContent = impl.link;
+    $("source-link").href = impl.link;
+    $("i-name").value = impl.name || "";
+    $("i-vendor").value = impl.vendor || "";
+    $("i-result").value = impl.result || "";
+    fillUgt($("i-ugt"), impl.ugt);
+    $("ugt-hint").textContent = impl.ugt
+      ? `Предположение по тексту сайта: УГТ ${impl.ugt}. ${impl.ugt_reason}. Проверьте и исправьте при необходимости.`
+      : impl.ugt_reason;
+    updateCounter();
+
+    // Предупреждения
+    setMsg($("catalog-warning"), data.warning || "");
+    const dups = data.duplicates || [];
+    $("duplicates").hidden = !dups.length;
+    if (dups.length) {
+      $("duplicates").replaceChildren(
+        el("strong", {}, "Похоже, этот продукт уже есть в каталоге:"),
+        el("ul", {}, dups.map((d) => el("li", {}, `«${d.implementation}» в решении «${d.solution_name}» (${d.reason})`))),
+      );
+    }
+
+    // Варианты «куда добавить»
+    const options = $("options");
+    options.replaceChildren();
+    (data.matches || []).forEach((m, i) => {
+      const badges = [el("span", { class: "badge" + (m.recommended && i === 0 ? " best" : "") },
+        `совпадение ${Math.round(m.score * 100)}%`)];
+      options.append(el("label", { class: "option" },
+        el("input", { type: "radio", name: "target", value: m.id }),
+        el("div", {},
+          el("div", { class: "title" }, m.name, ...badges),
+          el("div", { class: "meta" }, [m.industry, m.direction, m.type_label, `УГТ ${m.ugt}`,
+            `${m.implementations} ${plural(m.implementations, "реализация", "реализации", "реализаций")}`].filter(Boolean).join(" · ")),
+          el("div", { class: "desc" }, m.short_desc),
+        ),
+      ));
+    });
+    options.append(el("label", { class: "option new" },
+      el("input", { type: "radio", name: "target", value: NEW }),
+      el("div", {},
+        el("div", { class: "title" }, "Моего решения нет — предложить новое ИИ-решение"),
+        el("div", { class: "meta" }, "Продукт станет первой реализацией нового решения"),
+      ),
+    ));
+    const pick = data.suggestion.mode === "implementation" ? data.suggestion.solution_id : NEW;
+    options.querySelector(`input[value="${CSS.escape(pick)}"]`).checked = true;
+
+    // Черновик нового решения
+    $("s-name").value = draft.name || "";
+    $("s-short").value = draft.short_desc || "";
+    $("s-full").value = draft.full_desc || "";
+    const industries = (cat.industries && cat.industries.length ? cat.industries : FALLBACK_INDUSTRIES).map((x) => [x, x]);
+    fillSelect($("s-industry"), industries, draft.industry === "Не определена" ? industries[0][0] : draft.industry);
+    $("s-direction-other").value = "";
+    fillDirections($("s-industry").value, draft.direction || "");
+    fillSelect($("s-type"), MAIN_TYPES, draft.main_type || "point");
+    $("s-sub").replaceChildren(el("option", { value: "" }, "— выберите —"),
+      ...POINT_SUBS.map(([v, label]) => el("option", { value: v }, label)));
+    $("s-sub").value = draft.point_sub || "";
+    toggleSub();
+    fillUgt($("s-ugt"), draft.ugt);
+
+    toggleNew();
+  }
+
+  // Подтип есть только у точечных решений
+  function toggleSub() {
+    const type = $("s-type").value;
+    $("s-sub-box").hidden = type !== "point";
+    const sub = type === "point" ? SUB_HINTS[$("s-sub").value] : "";
+    $("s-type-hint").textContent = [TYPE_HINTS[type], sub].filter(Boolean).join(" ");
+  }
+
+  function selectedTarget() {
+    const r = document.querySelector('input[name="target"]:checked');
+    return r ? r.value : null;
+  }
+  function toggleNew() { $("new-solution").hidden = selectedTarget() !== NEW; }
+  function updateCounter() { $("result-count").textContent = `${$("i-result").value.length} / 1000`; }
+
+  $("options").addEventListener("change", toggleNew);
+  $("s-type").addEventListener("change", toggleSub);
+  $("s-sub").addEventListener("change", toggleSub);
+  $("i-result").addEventListener("input", updateCounter);
+  $("s-industry").addEventListener("change", () => fillDirections($("s-industry").value, ""));
+  $("s-direction").addEventListener("change", () => {
+    toggleOtherDirection();
+    if ($("s-direction").value === OTHER) $("s-direction-other").focus();
+  });
+  // Если УГТ решения ещё не выбран — подставляем УГТ продукта
+  $("i-ugt").addEventListener("change", () => { if (!$("s-ugt").value) $("s-ugt").value = $("i-ugt").value; });
+
+  // ---------- шаг 1 -> 2
+  $("url-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("url");
+    const url = input.value.trim();
+    setMsg($("url-msg"), "");
+    if (!isValidUrl(url)) {
+      input.setAttribute("aria-invalid", "true");
+      setMsg($("url-msg"), "Введите корректный адрес, начинающийся с http:// или https://");
+      input.focus();
+      return;
+    }
+    input.removeAttribute("aria-invalid");
+    setBusy($("extract-btn"), $("loader"), true);
+    try {
+      const data = await api("/extract", { url });
+      state.url = url;
+      state.data = data;
+      renderCard(data);
+      setMsg($("card-msg"), "");
+      show("card");
+      $("i-name").focus();
+    } catch (err) {
+      setMsg($("url-msg"), err.message);
+    } finally {
+      setBusy($("extract-btn"), $("loader"), false);
+    }
+  });
+
+  // ---------- проверка и отправка
+  function requireField(id, message) {
+    const node = $(id);
+    if (node.value.trim()) { node.removeAttribute("aria-invalid"); return true; }
+    node.setAttribute("aria-invalid", "true");
+    setMsg($("card-msg"), message);
+    node.focus();
+    return false;
+  }
+
+  $("card-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setMsg($("card-msg"), "");
+    const target = selectedTarget();
+    if (!requireField("i-name", "Укажите название продукта")) return;
+    if (!requireField("i-ugt", "Выберите УГТ продукта")) return;
+    if (!target) { setMsg($("card-msg"), "Выберите, куда добавить продукт"); return; }
+
+    const payload = {
+      url: state.url,
+      implementation: {
+        name: $("i-name").value.trim(),
+        vendor: $("i-vendor").value.trim(),
+        result: $("i-result").value.trim(),
+        ugt: Number($("i-ugt").value),
+      },
+    };
+    let detail;
+    if (target === NEW) {
+      if (!requireField("s-name", "Укажите название нового ИИ-решения")) return;
+      if (!requireField("s-direction", "Выберите направление нового решения")) return;
+      if ($("s-direction").value === OTHER && !requireField("s-direction-other", "Впишите направление")) return;
+      if ($("s-type").value === "point" && !requireField("s-sub", "Выберите подтип точечного решения")) return;
+      if (!requireField("s-ugt", "Выберите УГТ нового решения")) return;
+      payload.mode = "new_solution";
+      payload.solution = {
+        name: $("s-name").value.trim(),
+        short_desc: $("s-short").value.trim(),
+        full_desc: $("s-full").value.trim(),
+        industry: $("s-industry").value,
+        direction: directionValue(),
+        main_type: $("s-type").value,
+        point_sub: $("s-type").value === "point" ? $("s-sub").value : null,
+        ugt: Number($("s-ugt").value),
+      };
+      detail = `Предложено новое ИИ-решение «${payload.solution.name}».`;
+    } else {
+      payload.mode = "implementation";
+      payload.solution_id = target;
+      const m = state.data.matches.find((x) => x.id === target);
+      detail = `Продукт предложен как реализация в решение «${m ? m.name : target}».`;
+    }
+
+    setBusy($("submit-btn"), $("card-loader"), true);
+    try {
+      await api("/submit", payload);
+      $("done-detail").textContent = detail;
+      show("done");
+    } catch (err) {
+      setMsg($("card-msg"), err.message);
+    } finally {
+      setBusy($("submit-btn"), $("card-loader"), false);
+    }
+  });
+
+  // Вернуться к вводу ссылки: адрес остаётся в поле, его можно поправить
+  $("change-url").addEventListener("click", () => {
+    show("url");
+    $("url").focus();
+    $("url").select();
+  });
+  $("again-btn").addEventListener("click", () => {
+    $("url").value = ""; $("card-form").reset(); show("url"); $("url").focus();
+  });
+})();
+</script>
+</body>
+</html>

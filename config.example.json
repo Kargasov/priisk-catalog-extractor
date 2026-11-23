@@ -1,0 +1,13 @@
+{
+  "smtp_host": "smtp.yandex.ru",
+  "smtp_port": 465,
+  "smtp_user": "catalog@priisk.pro",
+  "smtp_password": "app-password",
+  "recipient_email": "catalog@priisk.pro",
+  "mail_dry_run": false,
+  "rate_limit_requests": 10,
+  "rate_limit_window_sec": 3600,
+  "catalog_url": "https://priisk.pro",
+  "catalog_ttl_sec": 600,
+  "match_threshold": 0.18
+}
