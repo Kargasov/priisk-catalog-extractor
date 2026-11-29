@@ -279,6 +279,7 @@ class Catalog:
     solutions: list[dict]
     fetched_at: float
     source: str = "live"  # live | stale | cache
+    raw: list = field(default_factory=list, repr=False)  # исходный массив tasks с сайта (для выгрузки)
     by_id: dict = field(init=False, repr=False)
 
     def __post_init__(self):
@@ -289,7 +290,7 @@ class Catalog:
         solutions = [normalize_task(t) for t in tasks if isinstance(t, dict) and t.get("id")]
         if not solutions:
             raise CatalogError("Каталог пуст")
-        return cls(solutions, fetched_at, source)
+        return cls(solutions, fetched_at, source, raw=tasks)
 
     @property
     def industries(self) -> list[str]:
@@ -355,6 +356,13 @@ class CatalogService:
             except (FetchError, CatalogError) as exc:
                 log.warning("Не удалось обновить каталог с %s: %s", self.url, exc)
                 return self._fallback(exc)
+
+    async def refresh(self) -> Catalog:
+        """Перечитать каталог с сайта прямо сейчас, не дожидаясь окончания TTL."""
+        if self._catalog is not None:
+            self._catalog.fetched_at = 0
+            self._catalog.source = "stale"
+        return await self.get()
 
     def _fallback(self, exc: Exception) -> Catalog:
         if self._catalog is not None:  # последняя удачная копия в памяти

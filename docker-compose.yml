@@ -7,6 +7,8 @@ services:
     volumes:
       # Секреты не попадают в образ — файл подключается при запуске
       - ./config.json:/app/config.json:ro
+      # База заявок и копия каталога — в именованном томе: не пропадают при пересборке
+      - priisk-data:/app/data
     environment:
       CONFIG_PATH: /app/config.json
       # Любой параметр можно переопределить переменной окружения, например:
@@ -17,3 +19,6 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+volumes:
+  priisk-data:

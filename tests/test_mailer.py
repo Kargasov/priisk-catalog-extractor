@@ -83,3 +83,33 @@ def test_smtp_success(monkeypatch):
 def test_dry_run_does_not_touch_smtp(monkeypatch):
     monkeypatch.setattr(smtplib, "SMTP_SSL", None)
     send_submission(IMPL_SUB, Settings(mail_dry_run=True))
+
+
+def test_code_message():
+    from app.mailer import build_code_message, send_code
+    msg = build_code_message("user@x.ru", "register", "123456", 15, SETTINGS)
+    assert msg["To"] == "user@x.ru" and "123456" in msg.get_content() and "15 минут" in msg.get_content()
+    assert "уже есть" in build_code_message("user@x.ru", "exists", "", 0, SETTINGS).get_content()
+    send_code("user@x.ru", "reset", "654321", 15, Settings(mail_dry_run=True))   # в dry-run — только лог
+
+
+def test_separate_mailbox_for_codes(monkeypatch):
+    from app.mailer import build_code_message, send_code, smtp_account
+    s = Settings(smtp_user="bot@priisk.pro", smtp_password="pw", codes_smtp_user="codes@priisk.pro",
+                 codes_smtp_password="pw2")
+    assert smtp_account(s, "codes") == ("smtp.yandex.ru", 465, "codes@priisk.pro", "pw2")
+    assert smtp_account(s, "main")[2] == "bot@priisk.pro"
+    assert smtp_account(SETTINGS, "codes")[2] == "bot@priisk.pro"        # не задана — основная почта
+    assert build_code_message("u@x.ru", "register", "123456", 15, s)["From"] == "codes@priisk.pro"
+    logins = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def login(self, user, password): logins.append(user)
+        def send_message(self, msg): pass
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP)
+    send_code("u@x.ru", "register", "123456", 15, s)
+    assert logins == ["codes@priisk.pro"]

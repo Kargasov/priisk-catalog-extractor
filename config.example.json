@@ -4,10 +4,17 @@
   "smtp_user": "catalog@priisk.pro",
   "smtp_password": "app-password",
   "recipient_email": "catalog@priisk.pro",
+  "codes_smtp_host": "",
+  "codes_smtp_port": 0,
+  "codes_smtp_user": "",
+  "codes_smtp_password": "",
   "mail_dry_run": false,
   "rate_limit_requests": 10,
   "rate_limit_window_sec": 3600,
   "catalog_url": "https://priisk.pro",
   "catalog_ttl_sec": 600,
-  "match_threshold": 0.18
+  "match_threshold": 0.18,
+  "admin_base_url": "http://localhost:8000",
+  "admin_email": "admin@priisk.pro",
+  "admin_password": "смените-этот-пароль"
 }

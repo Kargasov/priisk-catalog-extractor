@@ -22,6 +22,12 @@ class Settings:
     smtp_user: str = ""
     smtp_password: str = ""
     recipient_email: str = "catalog@priisk.pro"
+    # Отдельная почта для писем с кодами (регистрация, смена пароля).
+    # Пусто — коды уходят с основной почты smtp_user. Пустые host/port берутся из основных.
+    codes_smtp_host: str = ""
+    codes_smtp_port: int = 0
+    codes_smtp_user: str = ""
+    codes_smtp_password: str = ""
     # Если true — письмо не отправляется, а пишется в лог (для отладки без почты)
     mail_dry_run: bool = False
     # Ограничение частоты запросов
@@ -38,6 +44,24 @@ class Settings:
     catalog_cache_path: str = str(BASE_DIR / "data" / "catalog_cache.json")
     # С какого сходства решение каталога считается подходящим (0..1)
     match_threshold: float = 0.18
+    # База данных и админ-панель
+    db_path: str = str(BASE_DIR / "data" / "priisk.db")
+    admin_base_url: str = "http://localhost:8000"   # для ссылки на заявку в письме
+    session_hours: int = 12
+    # Попыток входа в админку с одного IP за окно; 0 — без ограничения (для отладки)
+    login_attempts: int = 5
+    login_window_sec: int = 900
+    # Регистраций поставщиков с одного IP в час (защита от ботов); 0 — без ограничения
+    register_attempts: int = 5
+    # Коды из письма (регистрация и смена пароля)
+    code_ttl_min: int = 15          # сколько минут действует код
+    code_attempts: int = 5          # неверных вводов, после которых код сгорает
+    code_resend_sec: int = 60       # пауза перед повторной отправкой
+    codes_per_hour: int = 5         # писем с кодом на один адрес в час
+    cookie_secure: bool = False      # true, когда сервис работает по HTTPS
+    # Первый модератор создаётся при старте, если в базе ещё нет ни одного
+    admin_email: str = ""
+    admin_password: str = ""
 
 
 # Имя поля -> имя переменной окружения
@@ -57,6 +81,23 @@ _ENV_MAP = {
     "catalog_ttl_sec": "CATALOG_TTL_SEC",
     "catalog_cache_path": "CATALOG_CACHE_PATH",
     "match_threshold": "MATCH_THRESHOLD",
+    "db_path": "DB_PATH",
+    "admin_base_url": "ADMIN_BASE_URL",
+    "session_hours": "SESSION_HOURS",
+    "login_attempts": "LOGIN_ATTEMPTS",
+    "login_window_sec": "LOGIN_WINDOW_SEC",
+    "register_attempts": "REGISTER_ATTEMPTS",
+    "codes_smtp_host": "CODES_SMTP_HOST",
+    "codes_smtp_port": "CODES_SMTP_PORT",
+    "codes_smtp_user": "CODES_SMTP_USER",
+    "codes_smtp_password": "CODES_SMTP_PASSWORD",
+    "code_ttl_min": "CODE_TTL_MIN",
+    "code_attempts": "CODE_ATTEMPTS",
+    "code_resend_sec": "CODE_RESEND_SEC",
+    "codes_per_hour": "CODES_PER_HOUR",
+    "cookie_secure": "COOKIE_SECURE",
+    "admin_email": "ADMIN_EMAIL",
+    "admin_password": "ADMIN_PASSWORD",
 }
 
 

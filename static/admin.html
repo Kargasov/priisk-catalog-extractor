@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админ-панель прИИск</title>
+<style>
+  :root {
+    --bg: #f9fafb; --card: #ffffff; --ink: #111827; --muted: #4b5563;
+    --accent: #1e6f5c; --accent-dark: #0f3b2c; --accent-soft: #e0f2fe; --accent-tint: #e8f3f0;
+    --line: #e5e7eb; --line-soft: #f0f1f3; --field: #b9c0c9; --field-hover: #8a929d;
+    --err-bg: #fdecea; --err: #a3271a; --warn-bg: #fff7e6; --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); } a:hover { color: var(--accent-dark); }
+  button, input, textarea, select { font: inherit; }
+  [hidden] { display: none !important; }
+
+  /* шапка */
+  header { background: #fff; border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1200px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
+  .logo { font-weight: 800; font-size: 22px; color: var(--accent-dark); }
+  .logo b { color: var(--ink); }
+  .logo span { color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 8px; margin-left: 2px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand small { font-size: 13px; font-weight: 600; color: var(--muted); border-left: 1px solid var(--line); padding-left: 12px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { border: 0; cursor: pointer; padding: 9px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; background: transparent; color: var(--ink); }
+  .tab[aria-current="page"] { background: var(--accent); color: #fff; }
+  .user { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--muted); }
+  .user a { font-weight: 600; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; }
+  h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .lead { margin: 4px 0 0; color: var(--muted); }
+  .stack { display: flex; flex-direction: column; gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0; }
+  .head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+
+  /* счётчики */
+  .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+  button.stat { cursor: pointer; }
+  button.stat:hover { border-color: var(--field-hover); }
+  .stat[aria-pressed="true"] { border-color: var(--accent); }
+  .stat .label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .stat .num { font-size: 28px; font-weight: 800; }
+  .stat .stat-note { font-size: 13px; color: var(--muted); }
+
+  /* поля и кнопки */
+  label { font-size: 13px; font-weight: 600; }
+  input, textarea, select { width: 100%; padding: 10px 12px; border: 1.5px solid var(--field); border-radius: 8px; background: #fff; color: inherit; transition: border-color .15s, box-shadow .15s; }
+  input:hover, textarea:hover, select:hover { border-color: var(--field-hover); }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(30, 111, 92, .18); }
+  textarea { min-height: 76px; resize: vertical; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  .btn { border: 0; background: var(--accent); color: #fff; border-radius: 999px; padding: 11px 22px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--accent-dark); }
+  .btn.ghost { background: #fff; color: var(--accent); border: 2px solid var(--accent); padding: 9px 18px; }
+  .btn.ghost:hover { background: var(--accent-tint); }
+  .btn.danger { background: #fff; color: var(--err); border: 2px solid var(--err); padding: 9px 20px; }
+  .btn.danger:hover { background: var(--err-bg); }
+  .btn.small { padding: 7px 16px; font-size: 14px; }
+  .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  /* таблицы */
+  .table-box { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-size: 13px; font-weight: 600; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .empty { margin: 0; padding: 24px; text-align: center; color: var(--muted); }
+  .sr-only { position: absolute; left: -9999px; }
+
+  /* метки */
+  .chip { display: inline-block; white-space: nowrap; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .st-new { background: #e0f2fe; color: #0c4a6e; }
+  .st-review { background: #fef3c7; color: #92400e; }
+  .st-approved { background: #dcfce7; color: #166534; }
+  .st-rejected { background: #fee2e2; color: #991b1b; }
+  .st-withdrawn { background: #eef0f3; color: #4b5563; }
+  .chip.variant { background: var(--accent-soft); color: var(--accent-dark); }
+  .chip.demo { background: #fef3c7; color: #92400e; font-weight: 600; }
+  .dup-mark { font-size: 12px; font-weight: 600; color: #92400e; }
+
+  /* карточка заявки */
+  .cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .col-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .col-side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .note { border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .note.warn { background: var(--warn-bg); color: var(--warn); }
+  .note.ok { background: #dcfce7; color: #166534; }
+  .note.bad { background: #fee2e2; color: #991b1b; }
+  .note.muted { background: #eef0f3; color: #374151; }
+  .note.err { background: var(--err-bg); color: var(--err); padding: 8px 12px; }
+  .options { display: flex; flex-direction: column; gap: 10px; }
+  .option { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 400; font-size: 15px; }
+  .option:hover { border-color: #91b8af; }
+  .option:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+  .option input { width: 18px; height: 18px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }
+  .option input:focus { box-shadow: none; }
+  .option:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(30, 111, 92, .18); }
+  .option .title { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-weight: 700; }
+  .badge { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); }
+  .badge.best { background: var(--accent); color: #fff; }
+  pre.code { margin: 0; background: #111827; color: #e5e7eb; border-radius: 10px; padding: 14px 16px; font: 12.5px/1.55 Consolas, "JetBrains Mono", monospace; overflow: auto; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  a.btn { display: inline-block; text-decoration: none; color: #fff; }
+  a.btn:hover { color: #fff; }
+  input:disabled, textarea:disabled, select:disabled { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }
+  .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .history li { border-left: 3px solid var(--line); padding-left: 10px; }
+  .history .when { font-size: 12px; color: var(--muted); }
+  .toast { position: fixed; right: 24px; bottom: 24px; max-width: 420px; background: #111827; color: #fff;
+    border-radius: 10px; padding: 12px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.18); z-index: 10; }
+  .toast.error { background: var(--err); }
+  .loading { opacity: .55; pointer-events: none; }
+  .placeholder { border: 1.5px dashed var(--field); border-radius: 10px; padding: 16px; text-align: center; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <div class="logo">пр<b>ИИ</b><span>ск</span></div>
+      <small>Админ-панель каталога</small>
+    </div>
+    <nav aria-label="Разделы">
+      <button class="tab" id="tab-list" type="button">Заявки <span id="new-count"></span></button>
+      <button class="tab" id="tab-catalog" type="button">Каталог и выгрузка</button>
+    </nav>
+    <div class="user">
+      <span id="user-email"></span>
+      <button id="logout" class="linkbtn" type="button">Выйти</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ СПИСОК ЗАЯВОК ============ -->
+  <section id="view-list" class="stack">
+    <div>
+      <h1>Заявки поставщиков</h1>
+      <p class="lead">Проверьте карточку, при необходимости поправьте поля и одобрите или отклоните заявку.</p>
+    </div>
+    <div id="stats" class="stats"></div>
+    <div class="actions">
+      <label for="q" style="font-size:14px">Поиск</label>
+      <input id="q" type="search" placeholder="Продукт, компания или решение" style="flex:1 1 280px;max-width:420px">
+      <span id="filter-note" class="sub" style="font-size:14px"></span>
+      <button id="clear-filter" class="linkbtn" type="button" hidden>Сбросить фильтр</button>
+    </div>
+    <div class="table-box">
+      <table style="min-width:960px">
+        <thead>
+          <tr>
+            <th>Дата</th><th>Продукт</th><th>Вид заявки</th><th>ИИ-решение каталога</th>
+            <th>Совпадение</th><th>Статус</th><th><span class="sr-only">Действие</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="no-rows" class="empty" hidden>Заявок с такими условиями нет.</p>
+    </div>
+  </section>
+
+  <!-- ============ КАРТОЧКА ЗАЯВКИ ============ -->
+  <section id="view-detail" class="stack" hidden></section>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- ============ КАТАЛОГ И ВЫГРУЗКА (вариант Б) ============ -->
+  <section id="view-catalog" class="stack" hidden>
+    <div class="head-row">
+      <div>
+        <div class="actions"><h1>Каталог и выгрузка</h1><span class="chip variant">Вариант Б</span></div>
+        <p class="lead">Каталог с priisk.pro плюс всё, что одобрено в админке. Готовый файл заменяет массив <code>tasks</code> на сайте целиком.</p>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="btn ghost" type="button">Обновить с priisk.pro</button>
+        <a id="download" class="btn" href="/admin/api/export/catalog.js" download>Скачать catalog.js</a>
+      </div>
+    </div>
+    <div id="cat-stats" class="stats"></div>
+    <div class="table-box">
+      <h2 style="padding:16px 20px;border-bottom:1px solid var(--line)">Что изменится на сайте</h2>
+      <table style="min-width:760px">
+        <thead><tr><th>Изменение</th><th>ИИ-решение</th><th>Продукт</th><th>Одобрено</th></tr></thead>
+        <tbody id="changes"></tbody>
+      </table>
+      <p id="no-changes" class="empty" hidden>Одобренных заявок пока нет — выгрузка совпадает с сайтом.</p>
+    </div>
+    <div class="card stack" style="gap:10px">
+      <h2>Предпросмотр catalog.js</h2>
+      <p class="hint">Решения без изменений свёрнуты. В настоящем файле они идут целиком, в том же формате, что на priisk.pro.</p>
+      <pre id="preview" class="code"></pre>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STATUS = { new: "Новая", review: "На проверке", approved: "Одобрена", rejected: "Отклонена", withdrawn: "Отозвана" };
+  const STAT_LABELS = { new: "Новые", review: "На проверке", approved: "Одобрены", rejected: "Отклонены", withdrawn: "Отозваны" };
+  // Строка истории: «Создана поставщиком», «Изменено: название», «Статус: Одобрена — комментарий»
+  function eventText(e) {
+    if (e.action === "created") return e.details.startsWith("Повторная") ? `Заявка создана (${e.details.toLowerCase()})` : "Заявка создана";
+    if (e.action === "status" && e.details === "withdrawn") return "Поставщик отозвал заявку";
+    if (e.action === "status") {
+      const [status, ...rest] = e.details.split(":");
+      return `Статус: ${STATUS[status] || status}` + (rest.length ? ` — ${rest.join(":").trim()}` : "");
+    }
+    return e.details;
+  }
+  const MAIN_TYPES = [["point", "Точечное решение"], ["agent", "Автономный агент"], ["platform", "Комплексная платформа"]];
+  const POINT_SUBS = [["analytical", "Аналитическое"], ["perceptual", "Перцептивное"], ["generative", "Генеративное"], ["recommendation", "Рекомендательное"]];
+  const UGT = { 1: "базовые принципы", 2: "концепция", 3: "концепция подтверждена", 4: "лабораторный макет",
+    5: "макет в условиях, близких к реальным", 6: "пилот в реальных условиях", 7: "опытная эксплуатация",
+    8: "продукт внедрён", 9: "серийное применение" };
+
+  const state = { view: "list", filter: "", query: "", requests: [], counts: {}, detail: null,
+    solutions: null, industries: [], directions: {} };
+
+  // ------------------------------------------------------------------ помощники
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else if (k === "value") node.value = v;
+      else if (k === "checked") node.checked = !!v;
+      else node.setAttribute(k, v === true ? "" : v);
+    }
+    children.flat().forEach((c) => c != null && c !== false && node.append(c));
+    return node;
+  }
+  const chip = (status) => el("span", { class: `chip st-${status}` }, STATUS[status]);
+  const fmt = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+  const pct = (score) => score == null ? "—" : `${Math.round(score * 100)}%`;
+  const plural = (n, one, few, many) =>
+    n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+
+  let toastTimer;
+  function toast(text, isError = false) {
+    const t = $("toast");
+    t.textContent = text; t.className = "toast" + (isError ? " error" : ""); t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.hidden = true), isError ? 6000 : 3000);
+  }
+
+  // Все запросы к серверу. 401 — сессия кончилась, отправляем на вход.
+  async function api(path, { method = "GET", body } = {}) {
+    let resp;
+    try {
+      resp = await fetch(path, {
+        method, credentials: "same-origin",
+        headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new Error("Нет связи с сервером");
+    }
+    if (resp.status === 401) {
+      location.href = "/admin/login" + location.hash;
+      throw new Error("Требуется вход");
+    }
+    let data = null;
+    try { data = await resp.json(); } catch { /* не JSON */ }
+    if (!resp.ok || !data || data.status !== "ok") {
+      throw new Error((data && data.message) || `Ошибка сервера (${resp.status})`);
+    }
+    return data;
+  }
+
+  // ------------------------------------------------------------------ навигация
+  // Адреса: /admin (список), /admin#catalog, /admin#request-12 (ссылка из письма)
+  function route() {
+    const h = location.hash;
+    const m = h.match(/^#request-(\d+)$/);
+    if (m) return openRequest(Number(m[1]));
+    state.view = h === "#catalog" ? "catalog" : "list";
+    state.view === "catalog" ? loadCatalog() : loadList();
+  }
+  window.addEventListener("hashchange", route);
+
+  function showView() {
+    $("view-list").hidden = state.view !== "list";
+    $("view-detail").hidden = state.view !== "detail";
+    $("view-catalog").hidden = state.view !== "catalog";
+    $("tab-list").setAttribute("aria-current", state.view !== "catalog" ? "page" : "false");
+    $("tab-catalog").setAttribute("aria-current", state.view === "catalog" ? "page" : "false");
+    const n = state.counts.new || 0;
+    $("new-count").textContent = n ? `· ${n}` : "";
+  }
+
+  // ------------------------------------------------------------------ список
+  async function loadList() {
+    const params = new URLSearchParams();
+    if (state.filter) params.set("status", state.filter);
+    if (state.query.trim()) params.set("q", state.query.trim());
+    try {
+      const data = await api("/admin/api/requests?" + params);
+      state.requests = data.requests;
+      state.counts = data.counts;
+    } catch (e) { toast(e.message, true); }
+    renderList();
+  }
+
+  function renderList() {
+    showView();
+    $("stats").replaceChildren(...Object.entries(STAT_LABELS).map(([key, label]) =>
+      el("button", {
+        class: "stat", type: "button", "aria-pressed": String(state.filter === key),
+        onclick: () => { state.filter = state.filter === key ? "" : key; loadList(); },
+      }, el("span", { class: "label" }, label),
+         el("span", { class: `num st-${key}`, style: "background:none" }, String(state.counts[key] || 0)))));
+
+    $("rows").replaceChildren(...state.requests.map((r) => el("tr", {},
+      el("td", { class: "sub", style: "white-space:nowrap" }, fmt(r.created_at)),
+      el("td", {}, el("div", { style: "font-weight:700" }, r.product), el("div", { class: "sub" }, r.vendor),
+        r.supplier_email && el("div", { class: "sub" }, r.supplier_email)),
+      el("td", {}, el("div", {}, r.mode === "implementation" ? "Реализация" : "Новое решение"),
+        r.duplicate && el("div", { class: "dup-mark" }, "Возможный дубль")),
+      el("td", { style: "max-width:320px" }, r.mode === "implementation" ? r.target : `Новое: ${r.target}`),
+      el("td", { style: "font-weight:600" }, r.mode === "implementation" ? pct(r.score) : "—"),
+      el("td", {}, chip(r.status)),
+      el("td", { style: "text-align:right" },
+        el("a", { class: "btn ghost small", href: `#request-${r.id}`, style: "text-decoration:none;display:inline-block" }, "Открыть")),
+    )));
+    const filtered = state.filter || state.query.trim();
+    $("no-rows").hidden = state.requests.length > 0;
+    $("no-rows").textContent = filtered ? "Заявок с такими условиями нет." : "Заявок пока нет — они появятся, когда поставщики отправят карточки.";
+    $("filter-note").textContent = state.filter ? `Показаны: ${STATUS[state.filter].toLowerCase()}` : "Показаны все заявки";
+    $("clear-filter").hidden = !filtered;
+  }
+
+  // ------------------------------------------------------------------ карточка
+  async function loadSolutions() {
+    if (state.solutions) return;
+    try {
+      const data = await api("/admin/api/solutions");
+      state.solutions = data.solutions;
+      state.industries = data.industries;
+      state.directions = data.directions;
+    } catch { state.solutions = []; /* каталог недоступен — перенос в другое решение недоступен */ }
+  }
+
+  async function openRequest(id) {
+    state.view = "detail";
+    showView();
+    $("view-detail").classList.add("loading");
+    try {
+      const [data] = await Promise.all([api(`/admin/api/requests/${id}`), loadSolutions()]);
+      state.detail = data.request;
+      renderDetail();
+    } catch (e) {
+      $("view-detail").replaceChildren(el("p", { class: "empty" }, e.message));
+    }
+    $("view-detail").classList.remove("loading");
+  }
+
+  function ugtSelect(id, value, disabled) {
+    const s = el("select", { id, disabled },
+      el("option", { value: "" }, "— выберите —"),
+      Object.entries(UGT).map(([n, label]) => el("option", { value: n }, `${n} — ${label}`)));
+    s.value = value ? String(value) : "";
+    return s;
+  }
+
+  function renderDetail() {
+    const r = state.detail;
+    const isOpen = r.status === "new" || r.status === "review";
+    const dis = !isOpen;
+
+    // --- продукт
+    const f = {
+      product: el("input", { id: "p-name", value: r.product, disabled: dis }),
+      vendor: el("input", { id: "p-vendor", value: r.vendor, disabled: dis }),
+      result: el("textarea", { id: "p-result", value: r.result, disabled: dis }),
+      ugt: ugtSelect("p-ugt", r.ugt, dis),
+    };
+    const product = el("section", { class: "card stack", style: "gap:12px" },
+      el("div", {}, el("h2", {}, "Продукт поставщика — реализация"),
+        el("p", { class: "hint" }, "Источник: ", el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, r.url))),
+      el("div", { class: "grid2" },
+        el("div", { class: "field" }, el("label", { for: "p-name" }, "Название продукта"), f.product),
+        el("div", { class: "field" }, el("label", { for: "p-vendor" }, "Компания"), f.vendor)),
+      el("div", { class: "field" }, el("label", { for: "p-result" }, "Что делает и какой результат"), f.result),
+      el("div", { class: "field", style: "max-width:340px" }, el("label", { for: "p-ugt" }, "УГТ продукта"), f.ugt),
+    );
+
+    // --- куда добавить / новое решение
+    let where, collect;
+    if (r.mode === "implementation") {
+      const matches = r.matches || [];
+      const matchIds = new Set(matches.map((m) => m.id));
+      const radios = matches.map((m, i) => el("label", { class: "option" },
+        el("input", { type: "radio", name: "target", value: m.id, checked: m.id === r.solution_id, disabled: dis }),
+        el("div", {}, el("div", { class: "title" }, m.name,
+          el("span", { class: "badge" + (i === 0 ? " best" : "") }, `совпадение ${pct(m.score)}`)))));
+      // Любое другое решение каталога, сгруппированное по отраслям
+      const other = el("select", { id: "other-solution", disabled: dis || !state.solutions.length },
+        el("option", { value: "" }, state.solutions.length ? "— другое решение каталога —" : "каталог недоступен"));
+      const groups = {};
+      state.solutions.forEach((s) => (groups[s.industry] = groups[s.industry] || []).push(s));
+      Object.entries(groups).forEach(([ind, list]) => other.append(el("optgroup", { label: ind },
+        list.map((s) => el("option", { value: s.id }, `${s.name} · ${s.type_label} · УГТ ${s.ugt}`)))));
+      if (r.solution_id && !matchIds.has(r.solution_id)) other.value = r.solution_id;
+      other.addEventListener("change", () => {
+        if (other.value) radios.forEach((l) => (l.querySelector("input").checked = false));
+      });
+      radios.forEach((l) => l.querySelector("input").addEventListener("change", () => (other.value = "")));
+
+      where = el("section", { class: "card stack", style: "gap:12px" },
+        el("div", {}, el("h2", {}, "Куда добавить"),
+          el("p", { class: "hint" }, `Сейчас: «${r.solution_name}». Модератор может перенести продукт в другое решение.`)),
+        radios.length ? el("div", { class: "options", role: "radiogroup", "aria-label": "Найденные решения" }, radios) : null,
+        el("div", { class: "field" }, el("label", { for: "other-solution" }, "Другое решение каталога"), other),
+      );
+      collect = () => {
+        const checked = where.querySelector('input[name="target"]:checked');
+        return { solution_id: other.value || (checked && checked.value) || r.solution_id };
+      };
+    } else {
+      const s = r.new_solution || {};
+      const g = {
+        name: el("input", { id: "s-name", value: s.name || "", disabled: dis }),
+        short: el("input", { id: "s-short", value: s.short_desc || "", disabled: dis }),
+        full: el("textarea", { id: "s-full", value: s.full_desc || "", disabled: dis }),
+        industry: el("select", { id: "s-ind", disabled: dis }),
+        direction: el("input", { id: "s-dir", value: s.direction || "", list: "dir-list", disabled: dis }),
+        type: el("select", { id: "s-type", disabled: dis }, MAIN_TYPES.map(([v, l]) => el("option", { value: v }, l))),
+        sub: el("select", { id: "s-sub", disabled: dis }, el("option", { value: "" }, "— выберите —"),
+          POINT_SUBS.map(([v, l]) => el("option", { value: v }, l))),
+        ugt: ugtSelect("s-ugt", s.ugt, dis),
+      };
+      const inds = [...new Set([...(state.industries || []), s.industry].filter(Boolean))];
+      inds.forEach((i) => g.industry.append(el("option", { value: i }, i)));
+      g.industry.value = s.industry || "";
+      g.type.value = s.main_type || "point";
+      g.sub.value = s.point_sub || "";
+      const dirList = el("datalist", { id: "dir-list" },
+        [...new Set(Object.values(state.directions || {}).flat())].sort().map((d) => el("option", { value: d })));
+      const subBox = el("div", { class: "field", hidden: g.type.value !== "point" }, el("label", { for: "s-sub" }, "Подтип"), g.sub);
+      g.type.addEventListener("change", () => (subBox.hidden = g.type.value !== "point"));
+
+      where = el("section", { class: "card stack", style: "gap:12px" },
+        el("div", {}, el("h2", {}, "Новое ИИ-решение"),
+          el("p", { class: "hint" }, "Подходящего решения в каталоге поставщик не нашёл. " +
+            ((r.matches || []).length ? `Ближайшее: «${r.matches[0].name}», ${pct(r.matches[0].score)}.` : ""))),
+        el("div", { class: "field" }, el("label", { for: "s-name" }, "Название решения"), g.name),
+        el("div", { class: "field" }, el("label", { for: "s-short" }, "Краткое описание"), g.short),
+        el("div", { class: "field" }, el("label", { for: "s-full" }, "Полное описание"), g.full),
+        el("div", { class: "grid2" },
+          el("div", { class: "field" }, el("label", { for: "s-ind" }, "Отрасль"), g.industry),
+          el("div", { class: "field" }, el("label", { for: "s-dir" }, "Направление"), g.direction, dirList),
+          el("div", { class: "field" }, el("label", { for: "s-type" }, "Тип"), g.type),
+          subBox,
+          el("div", { class: "field" }, el("label", { for: "s-ugt" }, "УГТ решения"), g.ugt)),
+      );
+      collect = () => ({ new_solution: {
+        name: g.name.value.trim(), short_desc: g.short.value.trim(), full_desc: g.full.value.trim(),
+        industry: g.industry.value, direction: g.direction.value.trim(), main_type: g.type.value,
+        point_sub: g.type.value === "point" ? (g.sub.value || null) : null, ugt: Number(g.ugt.value) || null,
+      } });
+    }
+
+    const payload = () => ({
+      product: f.product.value.trim(), vendor: f.vendor.value.trim(), result: f.result.value.trim(),
+      ugt: Number(f.ugt.value) || null, ...collect(), internal_note: note.value.trim(),
+    });
+
+    async function act(fn, okText) {
+      $("view-detail").classList.add("loading");
+      try { await fn(); toast(okText); }
+      catch (e) { toast(e.message, true); }
+      $("view-detail").classList.remove("loading");
+    }
+    const save = () => api(`/admin/api/requests/${r.id}`, { method: "PATCH", body: payload() })
+      .then((d) => { state.detail = d.request; });
+    const setStatus = (status, reply = "") => api(`/admin/api/requests/${r.id}/status`,
+      { method: "POST", body: { status, reply } }).then((d) => { state.detail = d.request; renderDetail(); });
+
+    // --- решение модератора: ответ видит поставщик, заметку — только модераторы
+    const comment = el("textarea", { id: "reply", value: r.reply || "", placeholder: "Например: одобрено, уточнили УГТ по данным с сайта" });
+    const note = el("textarea", { id: "internal-note", value: r.internal_note || "", disabled: r.status === "withdrawn",
+      placeholder: "Например: созвонился с поставщиком, ждём презентацию" });
+    const noteField = el("div", { class: "field" }, el("label", { for: "internal-note" }, "Внутренняя заметка ",
+      el("span", { class: "sub", style: "font-weight:400" }, "поставщик её не видит")), note);
+    const decision = el("section", { class: "card stack", style: "gap:12px" }, el("h2", {}, "Решение модератора"),
+      isOpen && [
+        el("div", { class: "field" }, el("label", { for: "reply" }, "Ответ поставщику ",
+          el("span", { class: "sub", style: "font-weight:400" }, "он увидит его в кабинете; обязателен при отказе")), comment),
+        noteField,
+        el("div", { class: "actions" },
+          el("button", { class: "btn", type: "button", onclick: () => act(async () => {
+            await save(); await setStatus("approved", comment.value.trim());
+          }, "Заявка одобрена") }, "Одобрить"),
+          el("button", { class: "btn danger", type: "button", onclick: () => {
+            if (!comment.value.trim()) { toast("Укажите причину отказа — поставщик её увидит", true); comment.focus(); return; }
+            act(async () => { await save(); await setStatus("rejected", comment.value.trim()); }, "Заявка отклонена");
+          } }, "Отклонить")),
+        el("div", { class: "actions" },
+          el("button", { class: "btn ghost small", type: "button", onclick: () => act(async () => { await save(); renderDetail(); }, "Изменения сохранены") }, "Сохранить изменения"),
+          r.status === "new" && el("button", { class: "linkbtn", type: "button",
+            onclick: () => act(() => setStatus("review"), "Заявка взята на проверку") }, "Взять на проверку")),
+      ],
+      r.status === "rejected" && [
+        el("div", { class: "note bad" }, el("strong", {}, "Отклонена. Ответ поставщику: "), r.reply || "Причина не указана."),
+        el("button", { class: "linkbtn", type: "button", style: "align-self:flex-start",
+          onclick: () => act(() => setStatus("review"), "Заявка возвращена на проверку") }, "Вернуть на проверку"),
+      ],
+      r.status === "approved" && [
+        el("div", { class: "note ok" }, el("strong", {}, "Одобрена. "), "Изменение попало в выгрузку каталога — вкладка «Каталог и выгрузка».",
+          r.reply && el("div", { style: "margin-top:6px" }, `Ответ поставщику: ${r.reply}`)),
+        el("button", { class: "linkbtn", type: "button", style: "align-self:flex-start",
+          onclick: () => act(() => setStatus("review"), "Одобрение отменено") }, "Отменить одобрение"),
+      ],
+      r.status === "withdrawn" && el("div", { class: "note muted" }, el("strong", {}, "Поставщик отозвал заявку. "), "Менять её нельзя."),
+      !isOpen && r.status !== "withdrawn" && [noteField,
+        el("button", { class: "btn ghost small", type: "button", style: "align-self:flex-start",
+          onclick: () => act(async () => { await save(); renderDetail(); }, "Заметка сохранена") }, "Сохранить заметку")],
+      r.status === "withdrawn" && r.internal_note && noteField,
+      r.decided_at && el("p", { class: "hint" }, `Решение: ${r.decided_by_email || "—"}, ${fmt(r.decided_at)}`),
+    );
+
+    // --- вариант А
+    const snippet = el("section", { class: "card stack", style: "gap:10px" },
+      el("div", { class: "head-row", style: "align-items:center" }, el("h2", {}, "Фрагмент для каталога"), el("span", { class: "chip variant" }, "Вариант А")),
+      el("p", { class: "hint" }, r.mode === "implementation"
+        ? "Готовый объект для массива examples выбранного решения. Скопируйте и вставьте в код сайта."
+        : "Готовое новое решение для массива tasks. Скопируйте и вставьте в код сайта."),
+      r.snippet
+        ? [el("pre", { class: "code" }, r.snippet),
+           el("button", { class: "btn ghost small", type: "button", style: "align-self:flex-start", onclick: async (e) => {
+             try { await navigator.clipboard.writeText(r.snippet); e.target.textContent = "Скопировано"; }
+             catch { e.target.textContent = "Не удалось скопировать"; }
+           } }, "Скопировать")]
+        : el("div", { class: "placeholder" }, "Появится после одобрения"),
+    );
+
+    // --- история
+    const history = el("section", { class: "card stack", style: "gap:10px" }, el("h2", {}, "История"),
+      el("ul", { class: "history" }, (r.events || []).map((e) => el("li", {},
+        el("div", { style: "font-weight:600" }, eventText(e)),
+        el("div", { class: "when" }, `${fmt(e.created_at)} · ${e.user_email || "поставщик"}`)))));
+
+    $("view-detail").replaceChildren(...[
+      el("div", {}, el("a", { href: "#", class: "linkbtn", style: "text-decoration:none" }, "← Все заявки")),
+      el("div", { class: "actions", style: "gap:10px 14px" }, el("h1", {}, r.product), chip(r.status),
+        el("span", { class: "sub", style: "font-size:14px" },
+          `Заявка №${r.id} · ${fmt(r.created_at)} · ${r.mode === "implementation" ? "реализация в существующее решение" : "новое ИИ-решение"}`,
+          r.supplier_email ? ` · поставщик ${r.supplier_email}` : "",
+          r.resubmit_of ? [" · повторная к ", el("a", { href: `#request-${r.resubmit_of}` }, `№${r.resubmit_of}`)] : "")),
+      (r.duplicates || []).length && el("div", { class: "note warn", role: "note" }, el("strong", {}, "Возможный дубль. "),
+        r.duplicates.map((d) => `«${d.implementation}» в решении «${d.solution_name}» (${d.reason})`).join("; ") + "."),
+      !isOpen && r.status !== "withdrawn" && el("p", { class: "hint" }, "Поля закрыты для правки: заявка уже решена. Чтобы изменить её, верните на проверку."),
+      el("div", { class: "cols" },
+        el("div", { class: "col-main" }, product, where),
+        el("aside", { class: "col-side" }, decision, snippet, history)),
+    ].filter(Boolean));
+  }
+
+  // ------------------------------------------------------------------ каталог (вариант Б)
+  async function loadCatalog(refresh = false) {
+    showView();
+    $("view-catalog").classList.add("loading");
+    try {
+      renderCatalog(refresh
+        ? await api("/admin/api/catalog/refresh", { method: "POST", body: {} })
+        : await api("/admin/api/export/summary"));
+      if (refresh) toast("Каталог перечитан с priisk.pro");
+    } catch (e) {
+      toast(e.message, true);
+      $("preview").textContent = e.message;
+    }
+    $("view-catalog").classList.remove("loading");
+  }
+
+  function renderCatalog(data) {
+    const added = data.changes.filter((c) => c.ok);
+    const newSol = added.filter((c) => c.kind === "new_solution").length;
+    const stat = (label, num, note, color) => el("div", { class: "stat" },
+      el("span", { class: "label" }, label), el("span", { class: "num", style: color ? `color:${color}` : "" }, String(num)),
+      el("span", { class: "stat-note" }, note));
+    $("cat-stats").replaceChildren(
+      stat("Решений в выгрузке", data.export.solutions,
+        newSol ? `${data.site.solutions} с сайта + ${newSol} ${plural(newSol, "новое", "новых", "новых")}` : "как на сайте"),
+      stat("Реализаций", data.export.implementations,
+        added.length ? `${data.site.implementations} с сайта + ${added.length} ${plural(added.length, "одобренная", "одобренных", "одобренных")}` : "как на сайте"),
+      stat("Изменений с сайта", added.length, "ещё не на priisk.pro", "var(--accent)"),
+      el("div", { class: "stat" }, el("span", { class: "label" }, "Каталог сайта прочитан"),
+        el("span", { style: "font-size:18px;font-weight:700;margin-top:6px" }, data.site.read_at),
+        el("span", { class: "stat-note" }, data.site.source === "live" ? `${data.site.solutions} решений, ${data.site.implementations} реализаций`
+          : "сайт недоступен — используется сохранённая копия")),
+    );
+    $("changes").replaceChildren(...data.changes.map((c) => el("tr", {},
+      el("td", {}, c.kind === "implementation" ? el("span", { class: "chip st-new" }, "+ реализация") : el("span", { class: "chip st-approved" }, "Новое решение"),
+        !c.ok && el("div", { class: "dup-mark" }, c.problem)),
+      el("td", {}, c.solution),
+      el("td", {}, el("a", { href: `#request-${c.request_id}` }, c.product)),
+      el("td", { class: "sub" }, fmt(c.decided_at)),
+    )));
+    $("no-changes").hidden = data.changes.length > 0;
+    $("preview").textContent = data.preview;
+  }
+
+  // ------------------------------------------------------------------ события и старт
+  $("tab-list").addEventListener("click", () => { location.hash = ""; route(); });
+  $("tab-catalog").addEventListener("click", () => { location.hash = "#catalog"; });
+  let searchTimer;
+  $("q").addEventListener("input", (e) => {
+    state.query = e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, 250);
+  });
+  $("clear-filter").addEventListener("click", () => { state.filter = ""; state.query = ""; $("q").value = ""; loadList(); });
+  $("refresh").addEventListener("click", () => loadCatalog(true));
+  $("logout").addEventListener("click", async () => {
+    try { await api("/admin/api/logout", { method: "POST", body: {} }); } catch { /* всё равно уходим */ }
+    location.href = "/admin/login";
+  });
+
+  (async () => {
+    try {
+      const me = await api("/admin/api/me");
+      $("user-email").textContent = me.user.email;
+    } catch { return; }
+    route();
+  })();
+})();
+</script>
+</body>
+</html>

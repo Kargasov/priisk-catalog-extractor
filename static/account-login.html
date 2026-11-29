@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход для поставщиков — прИИск</title>
+<style>
+/* Кабинет поставщика: цвета priisk.pro, системный шрифт как в админке */
+:root{color-scheme:light;--bg:#f9fafb;--card:#fff;--ink:#111827;--muted:#4b5563;--accent:#1e6f5c;--accent-dark:#0f3b2c;--soft:#e0f2fe;--tint:#e8f3f0;--line:#e5e7eb;--line2:#f0f1f3;--field:#b9c0c9;--err:#a3271a;--err-bg:#fdecea;--warn:#8a5a00;--warn-bg:#fff7e6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:var(--accent)}a:hover{color:var(--accent-dark)}
+button,input,textarea,select{font:inherit}
+[hidden]{display:none!important}
+.logo{font-weight:800;font-size:22px;color:var(--accent-dark)}.logo b{color:var(--ink)}
+.logo span{color:var(--accent);background:var(--soft);border-radius:999px;padding:0 8px;margin-left:2px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.bar{max-width:1100px;margin:0 auto;padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.brand{display:flex;align-items:center;gap:12px}.brand small{font-size:13px;font-weight:600;color:var(--muted);border-left:1px solid var(--line);padding-left:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:0;cursor:pointer;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;background:none;color:var(--ink);text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
+.tab[aria-current=page]{background:var(--accent);color:#fff}
+.user{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:14px;color:var(--muted)}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 56px}
+h1{margin:0;font-size:clamp(24px,3vw,30px);line-height:1.15;font-weight:800;text-wrap:balance}
+h2{margin:0;font-size:17px;font-weight:700}
+.lead{margin:6px 0 0;color:var(--muted)}
+.stack{display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hint{margin:0;font-size:13px;color:var(--muted)}
+label{font-size:14px;font-weight:600}
+.field{display:flex;flex-direction:column;gap:6px}
+input,textarea,select{width:100%;padding:11px 12px;border:1.5px solid var(--field);border-radius:8px;background:#fff;color:inherit;font-size:16px}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(30,111,92,.18)}
+textarea{min-height:84px;resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+.btn{border:0;background:var(--accent);color:#fff;border-radius:999px;padding:11px 22px;font-weight:600;cursor:pointer;min-height:44px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn:hover{background:var(--accent-dark);color:#fff}
+.btn.ghost{background:#fff;color:var(--accent);border:2px solid var(--accent)}.btn.ghost:hover{background:var(--tint);color:var(--accent-dark)}
+.btn.danger{background:#fff;color:var(--err);border:2px solid var(--err)}.btn.danger:hover{background:var(--err-bg)}
+.btn:disabled{opacity:.55;cursor:progress}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-size:15px}
+.msg{border-radius:8px;padding:10px 12px;font-size:14px}
+.msg.err{background:var(--err-bg);color:var(--err)}.msg.ok{background:#dcfce7;color:#166534}.msg.warn{background:var(--warn-bg);color:var(--warn)}
+.chip{display:inline-block;white-space:nowrap;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.st-new{background:#e0f2fe;color:#0c4a6e}.st-review{background:#fef3c7;color:#92400e}.st-approved{background:#dcfce7;color:#166534}.st-rejected{background:#fee2e2;color:#991b1b}.st-withdrawn{background:#eef0f3;color:#4b5563}
+/* вход */
+.auth{max-width:420px;margin:40px auto;display:flex;flex-direction:column;gap:18px}
+.auth .top{text-align:center}
+.switch{display:grid;grid-template-columns:1fr 1fr;background:#eef0f3;border-radius:999px;padding:4px}
+.switch button{border:0;background:none;border-radius:999px;padding:9px;font-weight:600;cursor:pointer;color:var(--muted);min-height:40px}
+.switch button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px}
+.check input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
+/* таблица */
+.table-box{background:#fff;border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--muted);font-size:13px;font-weight:600;padding:12px 16px;border-bottom:1px solid var(--line)}
+td{padding:14px 16px;border-bottom:1px solid var(--line2);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.sub{color:var(--muted);font-size:13px}
+.counts{display:flex;flex-wrap:wrap;gap:8px}
+.empty{text-align:center;padding:48px 20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.empty svg{width:72px;height:72px}
+/* шкала статуса */
+.track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.track li{position:relative;padding-top:30px;font-size:14px}
+.track li::before{content:"";position:absolute;top:8px;left:0;right:-8px;height:4px;border-radius:4px;background:var(--line)}
+.track li:last-child::before{right:0}
+.track li::after{content:"";position:absolute;top:0;left:0;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--line)}
+.track li.done::before,.track li.done::after{background:var(--accent);border-color:var(--accent)}
+.track li.now::after{border-color:var(--accent);background:#fff}
+.track li.bad::after{background:var(--err);border-color:var(--err)}
+.track li.off::after{background:#9aa1ab;border-color:#9aa1ab}
+.track strong{display:block}
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.col-main{flex:999 1 520px;display:flex;flex-direction:column;gap:20px}
+.col-side{flex:1 1 300px;display:flex;flex-direction:column;gap:16px}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:8px 14px;font-size:15px}
+dt{color:var(--muted)}dd{margin:0}
+@media(max-width:600px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}
+.reply{border-left:4px solid var(--accent);background:var(--tint);border-radius:0 10px 10px 0;padding:12px 14px}
+.reply.bad{border-color:var(--err);background:var(--err-bg)}
+.changed{font-size:13px;color:var(--warn)}
+/* выбор решения */
+.options{display:flex;flex-direction:column;gap:10px}
+.option{display:grid;grid-template-columns:20px 1fr;gap:12px;align-items:start;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;font-weight:400}
+.option:has(input:checked){border-color:var(--accent);background:var(--tint)}
+.option input{width:18px;height:18px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
+.option .t{font-weight:700;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.badge{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--accent-dark)}
+.badge.best{background:var(--accent);color:#fff}
+.spinner{width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+@media(max-width:600px){.user{margin-left:0;width:100%}table{font-size:14px}.stack-t thead{display:none}.stack-t tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line2)}.stack-t td{display:flow-root;border:0;padding:3px 16px}}
+.code{font-size:26px;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}
+.msg{margin:0}
+.linkbtn:disabled{color:var(--muted);text-decoration:none;cursor:default}
+</style>
+</head>
+<body>
+<main>
+  <div class="auth">
+    <div class="top">
+      <div class="logo" style="font-size:28px">пр<b>ИИ</b><span>ск</span></div>
+      <h1 style="font-size:24px;margin-top:10px">Кабинет поставщика</h1>
+      <p class="lead">Подавайте ИИ-решения в каталог и следите за статусом заявок</p>
+    </div>
+    <div class="switch" role="tablist" id="switch">
+      <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
+      <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
+    </div>
+
+    <!-- Вход и регистрация (шаг 1) -->
+    <form id="form" class="card stack" style="gap:14px" novalidate>
+      <div class="field"><label for="email">E-mail</label>
+        <input id="email" type="email" autocomplete="username" placeholder="you@company.ru" maxlength="200"></div>
+      <div class="field"><label for="pass">Пароль</label>
+        <input id="pass" type="password" autocomplete="current-password" maxlength="200">
+        <p class="hint reg" hidden>Не короче 8 символов</p></div>
+      <div class="field reg" hidden><label for="pass2">Повторите пароль</label>
+        <input id="pass2" type="password" autocomplete="new-password" maxlength="200"></div>
+      <label class="check reg" for="consent" hidden><input id="consent" type="checkbox">
+        <span>Согласен на обработку персональных данных (e-mail) для работы с заявками в каталоге прИИск</span></label>
+      <p class="msg err" role="alert" hidden></p>
+      <button class="btn" id="submit" type="submit">Войти</button>
+      <button class="linkbtn login-only" id="to-forgot" type="button" style="align-self:center">Забыли пароль?</button>
+    </form>
+
+    <!-- Забыли пароль: e-mail -->
+    <form id="forgot" class="card stack" style="gap:14px" novalidate hidden>
+      <h2>Смена пароля</h2>
+      <p class="hint">Пришлём на почту код — по нему вы зададите новый пароль.</p>
+      <div class="field"><label for="f-email">E-mail</label>
+        <input id="f-email" type="email" autocomplete="username" placeholder="you@company.ru" maxlength="200"></div>
+      <p class="msg err" role="alert" hidden></p>
+      <button class="btn" type="submit">Отправить код</button>
+      <button class="linkbtn back" type="button" style="align-self:center">← Ко входу</button>
+    </form>
+
+    <!-- Код из письма: подтверждение регистрации или смена пароля -->
+    <form id="code-form" class="card stack" style="gap:14px" novalidate hidden>
+      <h2 id="code-title">Подтвердите почту</h2>
+      <p class="msg ok" id="code-sent" role="status"></p>
+      <div class="field"><label for="code">Код из письма</label>
+        <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></div>
+      <div class="field reset-only" hidden><label for="new-pass">Новый пароль</label>
+        <input id="new-pass" type="password" autocomplete="new-password" maxlength="200">
+        <p class="hint">Не короче 8 символов</p></div>
+      <div class="field reset-only" hidden><label for="new-pass2">Повторите пароль</label>
+        <input id="new-pass2" type="password" autocomplete="new-password" maxlength="200"></div>
+      <p class="msg err" role="alert" hidden></p>
+      <button class="btn" id="code-submit" type="submit">Подтвердить</button>
+      <div class="row" style="justify-content:space-between">
+        <button class="linkbtn" id="resend" type="button">Отправить код ещё раз</button>
+        <button class="linkbtn" id="change-email" type="button">Изменить e-mail</button>
+      </div>
+    </form>
+  </div>
+</main>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  // Куда вернуть после входа: только свой адрес, не чужой сайт
+  const raw = new URLSearchParams(location.search).get("next") || "/account";
+  // «//site» и «/\site» браузер считает чужим адресом — такие не принимаем
+  const next = /^\/(?![\/\\])/.test(raw) ? raw : "/account";
+  const S = { mode: "login", email: "", purpose: "register", timer: null };
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+  async function post(path, body) {
+    let resp;
+    try {
+      resp = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch { throw new Error("Нет связи с сервером. Попробуйте ещё раз."); }
+    let data = null; try { data = await resp.json(); } catch { /* не JSON */ }
+    if (!resp.ok || !data || data.status !== "ok") throw new Error((data && data.message) || `Ошибка сервера (${resp.status})`);
+    return data;
+  }
+  const errOf = (form) => form.querySelector(".msg.err");
+  function fail(form, text, node) { const e = errOf(form); e.textContent = text; e.hidden = false; node && node.focus(); }
+  const clear = (form) => (errOf(form).hidden = true);
+  async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+
+  // ---------- какой экран показан: login | register | forgot | code
+  function show(mode) {
+    S.mode = mode;
+    const reg = mode === "register";
+    $("switch").hidden = !(mode === "login" || reg);
+    $("tab-login").setAttribute("aria-selected", String(mode === "login"));
+    $("tab-register").setAttribute("aria-selected", String(reg));
+    $("form").hidden = !(mode === "login" || reg);
+    document.querySelectorAll("#form .reg").forEach((n) => (n.hidden = !reg));
+    document.querySelectorAll("#form .login-only").forEach((n) => (n.hidden = reg));
+    $("pass").autocomplete = reg ? "new-password" : "current-password";
+    $("submit").textContent = reg ? "Получить код на почту" : "Войти";
+    $("forgot").hidden = mode !== "forgot";
+    $("code-form").hidden = mode !== "code";
+    document.querySelectorAll("form").forEach(clear);
+    const focus = { login: "email", register: "email", forgot: "f-email", code: "code" }[mode];
+    $(focus).focus();
+  }
+  $("tab-login").addEventListener("click", () => { history.replaceState(null, "", location.search + "#login"); show("login"); });
+  $("tab-register").addEventListener("click", () => { history.replaceState(null, "", location.search + "#register"); show("register"); });
+  $("to-forgot").addEventListener("click", () => { $("f-email").value = $("email").value; show("forgot"); });
+  document.querySelectorAll(".back").forEach((b) => b.addEventListener("click", () => show("login")));
+
+  // ---------- экран кода
+  function showCode(purpose, email, message) {
+    S.purpose = purpose; S.email = email;
+    $("code-title").textContent = purpose === "register" ? "Подтвердите почту" : "Новый пароль";
+    $("code-submit").textContent = purpose === "register" ? "Подтвердить и войти" : "Сменить пароль и войти";
+    document.querySelectorAll(".reset-only").forEach((n) => (n.hidden = purpose !== "reset"));
+    $("code-sent").textContent = message;
+    $("code").value = ""; $("new-pass").value = ""; $("new-pass2").value = "";
+    show("code");
+    startTimer(60);
+  }
+  function startTimer(sec) {
+    clearInterval(S.timer);
+    let left = sec;
+    const tick = () => {
+      $("resend").disabled = left > 0;
+      $("resend").textContent = left > 0 ? `Отправить ещё раз через ${left} с` : "Отправить код ещё раз";
+      if (left-- <= 0) clearInterval(S.timer);
+    };
+    tick(); S.timer = setInterval(tick, 1000);
+  }
+  // В поле кода — только цифры; вставка «123 456» тоже работает
+  $("code").addEventListener("input", () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); });
+  $("resend").addEventListener("click", () => busy($("resend"), async () => {
+    clear($("code-form"));
+    try {
+      const d = await post("/account/api/code/resend", { email: S.email, purpose: S.purpose });
+      $("code-sent").textContent = d.message; startTimer(60);
+    } catch (e) { fail($("code-form"), e.message); }
+  }));
+  $("change-email").addEventListener("click", () => {
+    clearInterval(S.timer);
+    if (S.purpose === "register") { $("email").value = S.email; show("register"); }
+    else { $("f-email").value = S.email; show("forgot"); }
+  });
+
+  // ---------- вход и регистрация
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = $("form"); clear(form);
+    const email = $("email").value.trim().toLowerCase(), pass = $("pass").value, reg = S.mode === "register";
+    if (!EMAIL_RE.test(email)) return fail(form, "Введите корректный e-mail", $("email"));
+    if (!pass) return fail(form, "Введите пароль", $("pass"));
+    if (reg) {
+      if (pass.length < 8) return fail(form, "Пароль должен быть не короче 8 символов", $("pass"));
+      if (pass !== $("pass2").value) return fail(form, "Пароли не совпадают", $("pass2"));
+      if (!$("consent").checked) return fail(form, "Нужно согласие на обработку персональных данных", $("consent"));
+    }
+    busy($("submit"), async () => {
+      try {
+        if (reg) {
+          const d = await post("/account/api/register", { email, password: pass, password2: $("pass2").value, consent: true });
+          showCode("register", email, d.message);
+        } else {
+          await post("/account/api/login", { email, password: pass });
+          location.href = next;
+        }
+      } catch (err) { fail(form, err.message); }
+    });
+  });
+
+  // ---------- забыли пароль
+  $("forgot").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = $("forgot"); clear(form);
+    const email = $("f-email").value.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return fail(form, "Введите корректный e-mail", $("f-email"));
+    busy(form.querySelector("button[type=submit]"), async () => {
+      try { const d = await post("/account/api/password/forgot", { email }); showCode("reset", email, d.message); }
+      catch (err) { fail(form, err.message); }
+    });
+  });
+
+  // ---------- ввод кода
+  $("code-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = $("code-form"); clear(form);
+    const code = $("code").value;
+    if (!/^\d{6}$/.test(code)) return fail(form, "Введите 6 цифр из письма", $("code"));
+    const body = { email: S.email, code };
+    if (S.purpose === "reset") {
+      if ($("new-pass").value.length < 8) return fail(form, "Пароль должен быть не короче 8 символов", $("new-pass"));
+      if ($("new-pass").value !== $("new-pass2").value) return fail(form, "Пароли не совпадают", $("new-pass2"));
+      Object.assign(body, { password: $("new-pass").value, password2: $("new-pass2").value });
+    }
+    busy($("code-submit"), async () => {
+      try {
+        if (S.purpose === "register") {
+          await post("/account/api/register/confirm", body);
+          location.href = next === "/account" ? "/" : next;   // после регистрации — сразу к первой заявке
+        } else {
+          await post("/account/api/password/reset", body);
+          location.href = next;
+        }
+      } catch (err) { fail(form, err.message, $("code")); }
+    });
+  });
+
+  show(location.hash === "#register" ? "register" : "login");
+  // Ссылка на #register / #login на этой же странице не перезагружает её — переключаем сами
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#register") show("register");
+    else if (location.hash === "#login") show("login");
+  });
+}
+</script>
+</body>
+</html>

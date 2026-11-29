@@ -9,12 +9,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from .catalog import MAIN_TYPE_LABELS, POINT_SUB_LABELS, Catalog, CatalogError, CatalogService
+from .auth import hash_password
+from .catalog import MAIN_TYPE_LABELS, POINT_SUB_LABELS, Catalog
 from .config import Settings, get_settings
 from .mailer import MailError, send_submission
-from .matcher import Matcher, build_query, find_duplicates
+from .matcher import build_query, find_duplicates
 from .parser import INDUSTRY_DEFAULT, FetchError, extract_card
-from .ratelimit import RateLimiter
+from .services import (MSG_CATALOG_DOWN, catalog_service, client_ip, db, error, get_catalog,  # noqa: F401
+                       get_matcher, limiter, run)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,34 +28,38 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 MSG_BAD_URL = "Введите корректный адрес, начинающийся с http:// или https://"
 MSG_FETCH_FAILED = "Не удалось загрузить страницу по указанному URL"
-MSG_MAIL_FAILED = "Не удалось отправить карточку. Попробуйте позже"
 MSG_TOO_MANY = "Слишком много запросов. Попробуйте позже"
 MSG_SENT = "Карточка отправлена на согласование"
-MSG_CATALOG_DOWN = "Каталог priisk.pro сейчас недоступен"
+MSG_SAVE_FAILED = "Не удалось сохранить заявку. Попробуйте позже"
 
-app = FastAPI(title="Прииск: извлечение карточки ИИ-решения", version="2.0.0")
+app = FastAPI(title="Прииск: извлечение карточки ИИ-решения", version="3.0.0")
 
-_settings = get_settings()
-limiter = RateLimiter(_settings.rate_limit_requests, _settings.rate_limit_window_sec)
-catalog_service = CatalogService(
-    _settings.catalog_url, _settings.catalog_ttl_sec,
-    _settings.catalog_cache_path, _settings.fetch_timeout_sec,
-)
-def get_matcher(catalog: Catalog) -> Matcher:
-    """Matcher строится один раз на каждую загруженную версию каталога."""
-    matcher = getattr(catalog, "_matcher", None)
-    if matcher is None:
-        matcher = Matcher(catalog.solutions)
-        catalog._matcher = matcher
-    return matcher
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",            # браузер не «угадывает» тип файла
+    "X-Frame-Options": "DENY",                       # страницы нельзя встроить в чужой сайт (кликджекинг)
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "Referrer-Policy": "same-origin",                # адреса заявок не уходят на чужие сайты
+}
 
 
-async def get_catalog() -> Catalog | None:
-    try:
-        return await catalog_service.get()
-    except CatalogError as exc:
-        log.warning("%s: %s", MSG_CATALOG_DOWN, exc)
-        return None
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if request.url.path.startswith(("/admin", "/account")):
+        response.headers["Cache-Control"] = "no-store"   # личные данные не оседают в кеше браузера
+    return response
+
+
+@app.on_event("startup")
+def startup() -> None:
+    """Создаёт таблицы базы и, если модераторов ещё нет, первого из настроек."""
+    s = get_settings()
+    db.init()
+    if s.admin_email and s.admin_password and db.count_users() == 0:
+        db.create_user(s.admin_email, hash_password(s.admin_password), "Администратор")
+        log.info("Создан первый модератор %s (из настроек admin_email/admin_password)", s.admin_email)
 
 
 # ------------------------------------------------------------------ модели
@@ -110,12 +116,20 @@ class SolutionIn(BaseModel):
         return self
 
 
+class MatchIn(BaseModel):
+    """Решение, которое форма показала поставщику (для модератора, справочно)."""
+    id: str = Field(max_length=100)
+    score: float = Field(ge=0, le=1)
+
+
 class SubmitIn(UrlIn):
     # Без mode сервис сам разберёт сайт и выберет вариант (поведение из ТЗ)
     mode: Literal["implementation", "new_solution"] | None = None
+    matches: list[MatchIn] = Field(default_factory=list, max_length=5)
     solution_id: str | None = Field(default=None, max_length=100)
     implementation: ImplementationIn | None = None
     solution: SolutionIn | None = None
+    resubmit_of: int | None = Field(default=None, ge=1)   # исправленная отклонённая заявка
 
 
 FIELD_NAMES = {
@@ -123,10 +137,6 @@ FIELD_NAMES = {
     "main_type": "тип", "point_sub": "подтип", "vendor": "компания", "result": "описание",
     "short_desc": "краткое описание", "full_desc": "полное описание", "direction": "направление",
 }
-
-
-def error(message: str, status_code: int, headers: dict | None = None) -> JSONResponse:
-    return JSONResponse({"status": "error", "message": message}, status_code=status_code, headers=headers)
 
 
 @app.exception_handler(RequestValidationError)
@@ -145,18 +155,10 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 # ------------------------------------------------------------------ rate limit
 
-def client_ip(request: Request, settings: Settings) -> str:
-    if settings.trust_proxy:
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
 def rate_limited(scope: str):
     """Зависимость FastAPI: возвращает None или готовый ответ 429."""
-    def dependency(request: Request, settings: Settings = Depends(get_settings)):
-        key = f"{scope}:{client_ip(request, settings)}"
+    def dependency(request: Request):
+        key = f"{scope}:{client_ip(request)}"
         if limiter.allow(key):
             return None
         log.warning("Rate limit: %s", key)
@@ -247,12 +249,16 @@ async def catalog_info():
 @app.post("/extract")
 async def extract(
     data: UrlIn,
+    request: Request,
     limited=Depends(rate_limited("extract")),
     settings: Settings = Depends(get_settings),
 ):
     """Шаг 1: скачать сайт, извлечь данные и подобрать похожие решения каталога."""
     if limited:
         return limited
+    # Скачивать чужие сайты сервис будет только для вошедшего поставщика
+    if await optional_supplier(request) is None:
+        return error("Войдите в личный кабинет поставщика", 401)
     parsed, catalog = await asyncio.gather(_extract(data.url, settings), get_catalog())
     if isinstance(parsed, JSONResponse):
         return parsed
@@ -271,10 +277,11 @@ async def extract(
 @app.post("/submit")
 async def submit(
     data: SubmitIn,
+    request: Request,
     limited=Depends(rate_limited("submit")),
     settings: Settings = Depends(get_settings),
 ):
-    """Шаг 2: отправить заявку на почту.
+    """Шаг 2: сохранить заявку в базу и уведомить модератора письмом.
 
     {"url": "..."}  — разобрать сайт и отправить автоматически (как в ТЗ);
     {"url", "mode": "implementation", "solution_id", "implementation"}  — реализация в решение;
@@ -282,9 +289,19 @@ async def submit(
     """
     if limited:
         return limited
+    # Заявки принимаются только от вошедшего поставщика — чтобы он видел их статус в кабинете
+    supplier = await optional_supplier(request)
+    if supplier is None:
+        return error("Войдите в личный кабинет поставщика, чтобы отправить заявку", 401)
+    if data.resubmit_of is not None:
+        old = await own_request(data.resubmit_of, supplier)
+        if old is None:
+            return error("Исходная заявка не найдена", 404)
+        if old["status"] != "rejected":
+            return error("Повторно отправить можно только отклонённую заявку", 409)
 
     catalog = await get_catalog()
-    submission = {"url": data.url}
+    submission = {"url": data.url, "supplier_email": supplier["email"]}
 
     if data.mode is None:  # автоматический режим
         parsed = await _extract(data.url, settings)
@@ -293,7 +310,8 @@ async def submit(
         card, page_text = parsed
         a = analyze(card, page_text, catalog, settings.match_threshold)
         impl = {k: a["implementation"][k] for k in ("name", "vendor", "result", "ugt")}
-        submission.update(implementation=impl, duplicates=a["duplicates"])
+        submission.update(implementation=impl, duplicates=a["duplicates"],
+                          matches=[{k: m[k] for k in ("id", "name", "score")} for m in a["matches"]])
         if a["suggestion"]["mode"] == "implementation":
             sol = catalog.by_id[a["suggestion"]["solution_id"]]
             submission.update(mode="implementation", solution=_solution_public(sol),
@@ -319,10 +337,38 @@ async def submit(
         if catalog is not None:
             submission["duplicates"] = find_duplicates(
                 catalog.solutions, data.url, data.implementation.name)
+            # Какие решения форма показала поставщику — модератору для справки
+            submission["matches"] = [
+                {"id": m.id, "name": catalog.by_id[m.id]["name"], "score": round(m.score, 3)}
+                for m in data.matches if m.id in catalog.by_id
+            ]
+            if data.mode == "implementation":
+                chosen = [m for m in submission["matches"] if m["id"] == data.solution_id]
+                submission["score"] = chosen[0]["score"] if chosen else None
 
+    # 1. Заявка сохраняется в базу — с этого момента она не потеряется
+    try:
+        request_id = await run(db.add_request, submission, supplier["id"], data.resubmit_of)
+    except Exception:
+        log.exception("Не удалось сохранить заявку %s", data.url)
+        return error(MSG_SAVE_FAILED, 500)
+
+    # 2. Письмо — уведомление модератору. Если почта не работает, заявка всё равно в админке.
+    submission["admin_url"] = f"{settings.admin_base_url.rstrip('/')}/admin#request-{request_id}"
     try:
         await asyncio.to_thread(send_submission, submission, settings)
     except MailError:
-        return error(MSG_MAIL_FAILED, 502)
+        log.warning("Заявка %s сохранена, но письмо модератору не ушло", request_id)
 
-    return {"status": "ok", "message": MSG_SENT, "mode": submission["mode"]}
+    return {"status": "ok", "message": MSG_SENT, "mode": submission["mode"], "request_id": request_id}
+
+
+# Админ-панель — в отдельном модуле
+from .admin import install_handlers, router as admin_router  # noqa: E402
+from .account import install_account_handlers, own_request, optional_supplier  # noqa: E402
+from .account import router as account_router  # noqa: E402
+
+app.include_router(admin_router)
+app.include_router(account_router)
+install_handlers(app)
+install_account_handlers(app)

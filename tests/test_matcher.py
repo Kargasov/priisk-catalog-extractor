@@ -32,3 +32,4 @@ def test_duplicates_by_domain_and_name():
     dups = find_duplicates(CATALOG.solutions, "https://www.qmonitoring.ru/", "Qmonitoring")
     assert dups and dups[0]["solution_id"] == "qmonitoring-ai"
     assert find_duplicates(CATALOG.solutions, "https://new-startup.ru", "Новый продукт") == []
+

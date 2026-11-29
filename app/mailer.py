@@ -80,6 +80,7 @@ def format_submission(sub: dict) -> tuple[str, str]:
         _line("Результат / описание", impl.get("result")),
         _line("УГТ", impl.get("ugt")),
         _line("Ссылка", url),
+        _line("Поставщик (e-mail)", sub.get("supplier_email")),
     ]
 
     if sub["mode"] == "implementation":
@@ -97,7 +98,7 @@ def format_submission(sub: dict) -> tuple[str, str]:
             _line("УГТ решения", sol.get("ugt")),
         ]
         if sub.get("score") is not None:
-            sol_lines.append(_line("Сходство по тексту сайта", f"{round(sub['score'] * 100)}%"))
+            sol_lines.append(_line("Совпадение по тексту сайта", f"{round(sub['score'] * 100)}%"))
         snippet_title = f"--- Добавить в examples решения «{sol['id']}» ---"
         snippet = implementation_entry(impl, url)
     else:
@@ -120,6 +121,8 @@ def format_submission(sub: dict) -> tuple[str, str]:
 
     lines = [*intro, *sol_lines, "", "Реализация (продукт поставщика)", "-------------------------------",
              *impl_lines]
+    if sub.get("admin_url"):
+        lines = [f"Открыть заявку в админ-панели: {sub['admin_url']}", "", *lines]
     if sub.get("duplicates"):
         lines += ["", "ВНИМАНИЕ: похожие реализации уже есть в каталоге:"]
         lines += [f"  • {d['implementation']} — в решении «{d['solution_name']}» ({d['reason']})"
@@ -148,31 +151,88 @@ def build_message(sub: dict, settings: Settings) -> EmailMessage:
     return msg
 
 
-def send_submission(sub: dict, settings: Settings) -> None:
-    """Синхронная отправка (вызывается из потока). Бросает MailError."""
-    msg = build_message(sub, settings)
+def smtp_account(settings: Settings, kind: str = "main") -> tuple[str, int, str, str]:
+    """(сервер, порт, логин, пароль). kind="codes" — почта для кодов, если она задана."""
+    if kind == "codes" and settings.codes_smtp_user:
+        return (settings.codes_smtp_host or settings.smtp_host, settings.codes_smtp_port or settings.smtp_port,
+                settings.codes_smtp_user, settings.codes_smtp_password)
+    return settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password
 
+
+def _send(msg: EmailMessage, settings: Settings, what: str, kind: str = "main") -> None:
+    """Отправить готовое письмо через SMTP. Бросает MailError."""
     if settings.mail_dry_run:
         log.info("MAIL_DRY_RUN: письмо не отправлено\n%s", msg)
         return
 
-    if not settings.smtp_user or not settings.smtp_password:
-        log.error("SMTP не настроен: нет smtp_user или smtp_password")
+    host, port, user, password = smtp_account(settings, kind)
+    if not user or not password:
+        log.error("SMTP не настроен: нет логина или пароля (%s)", "codes_smtp_*" if kind == "codes" else "smtp_*")
         raise MailError("SMTP не настроен")
 
     context = ssl.create_default_context()
     try:
-        if settings.smtp_port == 465:  # SSL сразу (Yandex, Mail.ru, Gmail)
-            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=20, context=context) as smtp:
-                smtp.login(settings.smtp_user, settings.smtp_password)
+        if port == 465:  # SSL сразу (Yandex, Mail.ru, Gmail)
+            with smtplib.SMTP_SSL(host, port, timeout=20, context=context) as smtp:
+                smtp.login(user, password)
                 smtp.send_message(msg)
         else:  # 587 / 25 — обычное соединение + STARTTLS
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
                 smtp.starttls(context=context)
-                smtp.login(settings.smtp_user, settings.smtp_password)
+                smtp.login(user, password)
                 smtp.send_message(msg)
     except (smtplib.SMTPException, OSError) as exc:
-        log.exception("Ошибка SMTP при отправке заявки «%s»", msg["Subject"])
+        log.exception("Ошибка SMTP при отправке: %s", what)
         raise MailError(str(exc)) from exc
+    log.info("Письмо отправлено (%s) на %s", what, msg["To"])
 
-    log.info("Заявка «%s» отправлена на %s", msg["Subject"], settings.recipient_email)
+
+def send_submission(sub: dict, settings: Settings) -> None:
+    """Синхронная отправка заявки модератору (вызывается из потока). Бросает MailError."""
+    msg = build_message(sub, settings)
+    _send(msg, settings, f"заявка «{msg['Subject']}»")
+
+
+# ------------------------------------------------------------------ коды подтверждения
+
+CODE_TEXTS = {
+    "register": (
+        "Код подтверждения регистрации — прИИск",
+        "Здравствуйте!\n\nВаш код для регистрации в кабинете поставщика прИИск: {code}\n\n"
+        "Код действует {minutes} минут. Введите его на странице регистрации.\n\n"
+        "Если вы не регистрировались — просто удалите это письмо.",
+    ),
+    "reset": (
+        "Код для смены пароля — прИИск",
+        "Здравствуйте!\n\nВаш код для смены пароля в кабинете поставщика прИИск: {code}\n\n"
+        "Код действует {minutes} минут.\n\n"
+        "Если вы не просили сменить пароль — удалите письмо, пароль останется прежним.",
+    ),
+    # Регистрация на уже занятую почту: сайт отвечает как обычно, а владельцу почты приходит это
+    "exists": (
+        "Вы уже зарегистрированы — прИИск",
+        "Здравствуйте!\n\nКто-то (возможно, вы) пытался зарегистрироваться в кабинете поставщика прИИск "
+        "с этой почтой, но аккаунт с ней уже есть.\n\n"
+        "Войдите со своим паролем. Если забыли его — нажмите «Забыли пароль?» на странице входа.",
+    ),
+}
+
+
+def build_code_message(email: str, purpose: str, code: str, minutes: int, settings: Settings) -> EmailMessage:
+    subject, body = CODE_TEXTS[purpose]
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = smtp_account(settings, "codes")[2] or settings.recipient_email
+    msg["To"] = email
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain="priisk.pro")
+    msg.set_content(body.format(code=code, minutes=minutes))
+    return msg
+
+
+def send_code(email: str, purpose: str, code: str, minutes: int, settings: Settings) -> None:
+    """Письмо с кодом поставщику. Бросает MailError."""
+    if settings.mail_dry_run and code:
+        # Текст письма в логе закодирован, поэтому сам код пишем отдельной строкой
+        log.info("MAIL_DRY_RUN: код для %s (%s): %s", email, purpose, code)
+    _send(build_code_message(email, purpose, code, minutes, settings), settings, f"код ({purpose})", "codes")

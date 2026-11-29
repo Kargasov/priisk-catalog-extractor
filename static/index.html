@@ -17,17 +17,19 @@
   body {
     margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display: flex; justify-content: center; padding: 48px 16px;
+    overflow-x: clip;
   }
-  main { width: 100%; max-width: 720px; }
-  .logo { font-weight: 800; font-size: 24px; margin-bottom: 4px; color: var(--accent-dark); }
+  /* Сетка как в кабинете поставщика: шапка и контент шириной до 1100px, форма — до 760px */
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 56px; }
+  .page { max-width: 760px; }
+  .logo { font-weight: 800; font-size: 22px; color: var(--accent-dark); }
   .logo b { color: var(--ink); }
   .logo span {
     color: var(--accent); background: var(--accent-soft);
     border-radius: 999px; padding: 0 8px; margin-left: 2px;
   }
-  h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 8px; }
-  .lead { color: var(--muted); margin: 0 0 28px; }
+  h1 { font-size: clamp(24px, 3vw, 30px); line-height: 1.15; font-weight: 800; margin: 0; text-wrap: balance; }
+  .lead { color: var(--muted); margin: 6px 0 20px; }
   .panel {
     background: var(--card); border: 1px solid var(--line); border-radius: 14px;
     padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.04);
@@ -62,6 +64,13 @@
   button:disabled { opacity: .55; cursor: progress; }
   button.ghost { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
   button.ghost:hover { background: var(--accent-tint); color: var(--accent-dark); }
+  .btn-link {
+    display: inline-flex; align-items: center; font-weight: 600; border-radius: 999px; padding: 9px 26px;
+    background: var(--accent); color: #fff; text-decoration: none; border: 2px solid var(--accent);
+  }
+  .btn-link:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+  .btn-link.ghost { background: #fff; color: var(--accent); }
+  .btn-link.ghost:hover { background: var(--accent-tint); color: var(--accent-dark); }
   .msg { border-radius: 8px; padding: 12px 14px; margin-top: 16px; }
   .msg.error { background: var(--err-bg); color: var(--err); }
   .msg.warn { background: var(--warn-bg); color: var(--warn); margin: 0 0 12px; }
@@ -114,19 +123,56 @@
   .done svg { animation: pop .35s ease-out; }
   @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   [hidden] { display: none !important; }
+
+  /* Навигация кабинета поставщика */
+  header { background: #fff; border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand small { font-size: 13px; font-weight: 600; color: var(--muted); border-left: 1px solid var(--line); padding-left: 12px; }
+  header nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink);
+    text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; }
+  .tab[aria-current="page"] { background: var(--accent); color: #fff; }
+  .user { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 14px; color: var(--muted); }
+  .user button.link { font-size: 15px; margin: 0; }
+  @media (max-width: 600px) { .user { margin-left: 0; width: 100%; } }
+  .reply-box { border-left: 4px solid var(--err); background: var(--err-bg); border-radius: 0 10px 10px 0; padding: 12px 14px; margin: 0 0 20px; }
 </style>
 </head>
 <body>
+<header>
+  <div class="bar">
+    <div class="brand"><div class="logo">пр<b>ИИ</b><span>ск</span></div><small>Кабинет поставщика</small></div>
+    <nav id="topnav" aria-label="Разделы" hidden>
+      <a class="tab" href="/account">Мои заявки</a>
+      <a class="tab" href="/" aria-current="page">Новая заявка</a>
+      <a class="tab" href="/account#published">В каталоге</a>
+    </nav>
+    <div class="user" id="user" hidden><span id="me"></span><button id="logout" type="button" class="link">Выйти</button></div>
+  </div>
+</header>
 <main>
-  <div class="logo">пр<b>ИИ</b><span>ск</span></div>
-  <h1>Добавить ИИ-решение в каталог</h1>
+ <div class="page">
+  <h1 id="title">Добавить ИИ-решение в каталог</h1>
   <p class="lead">Вставьте ссылку на сайт вашего продукта — мы извлечём данные, найдём подходящее ИИ-решение в каталоге, вы проверите карточку, и она уйдёт на согласование.</p>
 
+  <div id="reply-box" class="reply-box" hidden></div>
+
+  <!-- Перед подачей нужно войти -->
+  <section id="step-auth" class="panel" hidden>
+    <h2 style="margin-top:0">Войдите, чтобы подать заявку</h2>
+    <p class="hint">Заявки принимаются от зарегистрированных поставщиков — так вы увидите статус проверки и ответ модератора в личном кабинете. Нужны только e-mail и пароль.</p>
+    <div class="actions">
+      <a class="btn-link" href="/account/login?next=/">Войти</a>
+      <a class="btn-link ghost" href="/account/login?next=/#register">Зарегистрироваться</a>
+    </div>
+  </section>
+
   <!-- Шаг 1. Ввод ссылки -->
-  <section id="step-url" class="panel">
+  <section id="step-url" class="panel" hidden>
     <form id="url-form" novalidate>
       <label for="url" style="margin-top:0">Ссылка на сайт продукта</label>
-      <input id="url" name="url" type="url" placeholder="https://example-ai.ru/product" autocomplete="url" required>
+      <input id="url" name="url" type="url" value="https://" placeholder="https://example-ai.ru/product" autocomplete="url" required>
       <div class="hint">Адрес должен начинаться с http:// или https://</div>
       <div class="actions">
         <button id="extract-btn" type="submit">Заполнить</button>
@@ -223,18 +269,21 @@
         <path d="M21 33 l7 7 l15 -15" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
-    <p><strong>Спасибо! Карточка отправлена на проверку. Мы свяжемся с вами.</strong></p>
+    <p><strong>Спасибо! Карточка отправлена на проверку.</strong></p>
     <p id="done-detail" class="hint"></p>
+    <p class="hint">Статус и ответ модератора появятся в личном кабинете.</p>
     <div class="actions" style="justify-content:center">
+      <a id="done-link" class="btn-link" href="/account">Открыть заявку</a>
       <button id="again-btn" type="button" class="ghost">Добавить ещё одно решение</button>
     </div>
   </section>
+ </div>
 </main>
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const steps = { url: $("step-url"), card: $("step-card"), done: $("step-done") };
+  const steps = { auth: $("step-auth"), url: $("step-url"), card: $("step-card"), done: $("step-done") };
   const NEW = "__new";
   const OTHER = "__other";
 
@@ -266,7 +315,8 @@
     platform: "Комплексная платформа объединяет несколько ИИ-модулей для сквозной автоматизации.",
   };
 
-  let state = { url: "", data: null, directions: {} };
+  // resubmit — отклонённая заявка, которую поставщик исправляет (/?resubmit=ID)
+  let state = { url: "", data: null, directions: {}, resubmit: null };
 
   function show(step) { Object.entries(steps).forEach(([k, el]) => (el.hidden = k !== step)); }
   function setMsg(el, text) { el.textContent = text || ""; el.hidden = !text; }
@@ -293,6 +343,10 @@
     }
     let data = null;
     try { data = await resp.json(); } catch { /* не JSON */ }
+    if (resp.status === 401 && path === "/submit") {
+      show("auth");   // сессия закончилась — предлагаем войти снова
+      throw new Error((data && data.message) || "Войдите в личный кабинет");
+    }
     if (!resp.ok || !data || data.status !== "ok") {
       throw new Error((data && data.message) || `Ошибка сервера (${resp.status}). Попробуйте позже.`);
     }
@@ -376,8 +430,10 @@
     const options = $("options");
     options.replaceChildren();
     (data.matches || []).forEach((m, i) => {
-      const badges = [el("span", { class: "badge" + (m.recommended && i === 0 ? " best" : "") },
-        `совпадение ${Math.round(m.score * 100)}%`)];
+      const badges = [el("span", {
+        class: "badge" + (m.recommended && i === 0 ? " best" : ""),
+        title: "Насколько описание на сайте совпадает по словам с описанием решения в каталоге",
+      }, `совпадение ${Math.round(m.score * 100)}%`)];
       options.append(el("label", { class: "option" },
         el("input", { type: "radio", name: "target", value: m.id }),
         el("div", {},
@@ -413,7 +469,39 @@
     toggleSub();
     fillUgt($("s-ugt"), draft.ugt);
 
+    if (state.resubmit) applyResubmit(state.resubmit);
     toggleNew();
+  }
+
+  // Повторная заявка: возвращаем то, что поставщик отправлял в прошлый раз
+  function applyResubmit(r) {
+    $("i-name").value = r.product || "";
+    $("i-vendor").value = r.vendor || "";
+    $("i-result").value = r.result || "";
+    fillUgt($("i-ugt"), r.ugt);
+    updateCounter();
+    let pick = NEW;
+    if (r.mode === "implementation" && r.solution_id) {
+      pick = r.solution_id;
+      if (!$("options").querySelector(`input[value="${CSS.escape(pick)}"]`)) {
+        // прошлое решение не попало в найденные — добавляем его первым вариантом
+        $("options").prepend(el("label", { class: "option" },
+          el("input", { type: "radio", name: "target", value: pick }),
+          el("div", {}, el("div", { class: "title" }, r.target),
+            el("div", { class: "meta" }, "Решение из прошлой заявки"))));
+      }
+    } else if (r.new_solution) {
+      const ns = r.new_solution;
+      $("s-name").value = ns.name || "";
+      $("s-short").value = ns.short_desc || "";
+      $("s-full").value = ns.full_desc || "";
+      if (ns.industry) { $("s-industry").value = ns.industry; fillDirections($("s-industry").value, ns.direction || ""); }
+      if (ns.main_type) $("s-type").value = ns.main_type;
+      $("s-sub").value = ns.point_sub || "";
+      toggleSub();
+      fillUgt($("s-ugt"), ns.ugt);
+    }
+    $("options").querySelector(`input[value="${CSS.escape(pick)}"]`).checked = true;
   }
 
   // Подтип есть только у точечных решений
@@ -492,6 +580,9 @@
 
     const payload = {
       url: state.url,
+      resubmit_of: state.resubmit ? state.resubmit.id : null,
+      // какие решения форма показала поставщику — модератор увидит их в админке
+      matches: (state.data.matches || []).map((m) => ({ id: m.id, score: m.score })),
       implementation: {
         name: $("i-name").value.trim(),
         vendor: $("i-vendor").value.trim(),
@@ -527,8 +618,12 @@
 
     setBusy($("submit-btn"), $("card-loader"), true);
     try {
-      await api("/submit", payload);
+      const res = await api("/submit", payload);
       $("done-detail").textContent = detail;
+      $("done-link").href = `/account#request-${res.request_id}`;
+      state.resubmit = null;
+      $("reply-box").hidden = true;
+      $("title").textContent = "Добавить ИИ-решение в каталог";
       show("done");
     } catch (err) {
       setMsg($("card-msg"), err.message);
@@ -544,8 +639,59 @@
     $("url").select();
   });
   $("again-btn").addEventListener("click", () => {
-    $("url").value = ""; $("card-form").reset(); show("url"); $("url").focus();
+    history.replaceState(null, "", "/");
+    $("url").value = "https://"; $("card-form").reset(); show("url"); focusUrl();
   });
+
+  // В поле уже стоит https:// — курсор ставим в конец, чтобы сразу дописывать адрес
+  function focusUrl() {
+    const u = $("url");
+    u.focus();
+    u.setSelectionRange(u.value.length, u.value.length);
+  }
+  // Если вставили полный адрес поверх https://, убираем повтор: https://https://site.ru → https://site.ru
+  $("url").addEventListener("input", () => {
+    const u = $("url");
+    const fixed = u.value.replace(/^\s*https?:\/\/\s*(https?:\/\/)/i, "$1");
+    if (fixed !== u.value) u.value = fixed;
+  });
+
+  $("logout").addEventListener("click", async () => {
+    try { await fetch("/account/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); }
+    finally { location.href = "/account/login"; }
+  });
+
+  // ---------- старт: подавать заявки можно только после входа
+  (async () => {
+    let me = null;
+    try {
+      const resp = await fetch("/account/api/me");
+      if (resp.ok) me = (await resp.json()).user;
+    } catch { /* сервер недоступен — покажем вход */ }
+    if (!me) { show("auth"); return; }
+    $("me").textContent = me.email;
+    $("topnav").hidden = false;
+    $("user").hidden = false;
+    show("url");
+
+    const rid = new URLSearchParams(location.search).get("resubmit");
+    if (rid && /^\d+$/.test(rid)) {
+      try {
+        const resp = await fetch(`/account/api/requests/${rid}`);
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "ok") throw new Error(data.message || "Заявка не найдена");
+        const r = data.request;
+        if (r.status !== "rejected") throw new Error("Повторно отправить можно только отклонённую заявку");
+        state.resubmit = r;
+        $("title").textContent = `Повторная заявка к №${r.id}`;
+        $("reply-box").replaceChildren(el("strong", {}, "Ответ модератора: "), r.reply || "—");
+        $("reply-box").hidden = false;
+        $("url").value = r.url;
+        $("url-form").requestSubmit();   // сразу разбираем сайт, затем подставим прошлые данные
+      } catch (err) { setMsg($("url-msg"), err.message); }
+    }
+    focusUrl();
+  })();
 })();
 </script>
 </body>
