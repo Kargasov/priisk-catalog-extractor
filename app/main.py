@@ -256,9 +256,8 @@ async def extract(
     """Шаг 1: скачать сайт, извлечь данные и подобрать похожие решения каталога."""
     if limited:
         return limited
-    # Скачивать чужие сайты сервис будет только для вошедшего поставщика
-    if await optional_supplier(request) is None:
-        return error("Войдите в личный кабинет поставщика", 401)
+    # Разбор доступен и без входа — чтобы сразу было видно, что умеет сервис.
+    # Защита: лимит запросов с IP (rate_limited) и запрет внутренних адресов (parser).
     parsed, catalog = await asyncio.gather(_extract(data.url, settings), get_catalog())
     if isinstance(parsed, JSONResponse):
         return parsed

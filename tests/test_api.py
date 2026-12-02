@@ -399,8 +399,12 @@ def test_security_headers(client):
     assert r.headers["cache-control"] == "no-store"
 
 
-def test_extract_requires_login(client):
-    assert TestClient(main.app).post("/extract", json={"url": "https://q.ru"}).status_code == 401
+def test_extract_works_without_login(client):
+    # попробовать сервис можно до регистрации, вход нужен только для отправки
+    anon = TestClient(main.app)
+    assert anon.post("/extract", json={"url": "https://q.ru"}).json()["status"] == "ok"
+    assert anon.post("/submit", json={"url": "https://q.ru", "mode": "implementation", "solution_id": "video-monitor",
+                                      "implementation": IMPL}).status_code == 401
 
 
 def test_moderator_cannot_reset_through_account(client):

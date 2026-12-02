@@ -134,7 +134,8 @@
     text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; }
   .tab[aria-current="page"] { background: var(--accent); color: #fff; }
   .user { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 14px; color: var(--muted); }
-  .user button.link { font-size: 15px; margin: 0; }
+  .user button.link, .user a.link { font-size: 15px; margin: 0; }
+  .user a.link { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
   @media (max-width: 600px) { .user { margin-left: 0; width: 100%; } }
   .reply-box { border-left: 4px solid var(--err); background: var(--err-bg); border-radius: 0 10px 10px 0; padding: 12px 14px; margin: 0 0 20px; }
 </style>
@@ -149,6 +150,7 @@
       <a class="tab" href="/account#published">В каталоге</a>
     </nav>
     <div class="user" id="user" hidden><span id="me"></span><button id="logout" type="button" class="link">Выйти</button></div>
+    <div class="user" id="guest" hidden><a class="link" href="/account/login?next=/">Войти</a></div>
   </div>
 </header>
 <main>
@@ -159,12 +161,15 @@
   <div id="reply-box" class="reply-box" hidden></div>
 
   <!-- Перед подачей нужно войти -->
+  <!-- Отправка без входа: карточка сохраняется, после входа заявка уходит сама -->
   <section id="step-auth" class="panel" hidden>
-    <h2 style="margin-top:0">Войдите, чтобы подать заявку</h2>
-    <p class="hint">Заявки принимаются от зарегистрированных поставщиков — так вы увидите статус проверки и ответ модератора в личном кабинете. Нужны только e-mail и пароль.</p>
+    <h2 style="margin-top:0">Карточка готова — осталось войти</h2>
+    <p class="hint">Чтобы отправить заявку модератору, войдите или зарегистрируйтесь — нужны только e-mail и пароль. В личном кабинете вы увидите статус проверки и ответ модератора.</p>
+    <p class="hint">Заполненная карточка сохранится: после входа заявка отправится автоматически.</p>
     <div class="actions">
-      <a class="btn-link" href="/account/login?next=/">Войти</a>
-      <a class="btn-link ghost" href="/account/login?next=/#register">Зарегистрироваться</a>
+      <a class="btn-link" href="/account/login?next=%2F%3Fresume%3D1#register">Зарегистрироваться</a>
+      <a class="btn-link ghost" href="/account/login?next=%2F%3Fresume%3D1">У меня есть аккаунт</a>
+      <button id="back-to-card" type="button" class="link">← Вернуться к карточке</button>
     </div>
   </section>
 
@@ -316,7 +321,8 @@
   };
 
   // resubmit — отклонённая заявка, которую поставщик исправляет (/?resubmit=ID)
-  let state = { url: "", data: null, directions: {}, resubmit: null };
+  let state = { url: "", data: null, directions: {}, resubmit: null, me: null };
+  const DRAFT_KEY = "priisk-draft";
 
   function show(step) { Object.entries(steps).forEach(([k, el]) => (el.hidden = k !== step)); }
   function setMsg(el, text) { el.textContent = text || ""; el.hidden = !text; }
@@ -344,7 +350,7 @@
     let data = null;
     try { data = await resp.json(); } catch { /* не JSON */ }
     if (resp.status === 401 && path === "/submit") {
-      show("auth");   // сессия закончилась — предлагаем войти снова
+      askLogin();     // сессия закончилась — сохраняем карточку и предлагаем войти снова
       throw new Error((data && data.message) || "Войдите в личный кабинет");
     }
     if (!resp.ok || !data || data.status !== "ok") {
@@ -570,6 +576,45 @@
     return false;
   }
 
+  // ---------- черновик: карточка переживает переход на страницу входа
+  function saveDraft() {
+    const fields = {};
+    $("card-form").querySelectorAll("input[id], select[id], textarea[id]").forEach((n) => { fields[n.id] = n.value; });
+    const target = selectedTarget();
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ url: state.url, data: state.data, fields, target }));
+    } catch { /* хранилище недоступно — после входа карточку придётся заполнить заново */ }
+  }
+  function takeDraft() {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      sessionStorage.removeItem(DRAFT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+  function restoreDraft(d) {
+    state.url = d.url;
+    state.data = d.data;
+    $("url").value = d.url;
+    renderCard(d.data);
+    for (const [id, value] of Object.entries(d.fields || {})) if ($(id)) $(id).value = value;
+    // направления зависят от отрасли — заполняем список, затем ставим выбранное
+    fillDirections($("s-industry").value, d.fields["s-direction"] || "");
+    if ($("s-direction-other") && d.fields["s-direction-other"] !== undefined) $("s-direction-other").value = d.fields["s-direction-other"];
+    toggleOtherDirection();
+    toggleSub();
+    updateCounter();
+    const opt = d.target && $("options").querySelector(`input[value="${CSS.escape(d.target)}"]`);
+    if (opt) opt.checked = true;
+    toggleNew();
+    show("card");
+  }
+  function askLogin() {
+    saveDraft();
+    show("auth");
+  }
+  $("back-to-card").addEventListener("click", () => show("card"));
+
   $("card-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     setMsg($("card-msg"), "");
@@ -616,6 +661,9 @@
       detail = `Продукт предложен как реализация в решение «${m ? m.name : target}».`;
     }
 
+    // Не вошёл — предлагаем вход или регистрацию, карточка не теряется
+    if (!state.me) { askLogin(); return; }
+
     setBusy($("submit-btn"), $("card-loader"), true);
     try {
       const res = await api("/submit", payload);
@@ -661,20 +709,38 @@
     finally { location.href = "/account/login"; }
   });
 
-  // ---------- старт: подавать заявки можно только после входа
+  // ---------- старт: попробовать сервис можно без входа, вход нужен только для отправки
   (async () => {
     let me = null;
     try {
       const resp = await fetch("/account/api/me");
       if (resp.ok) me = (await resp.json()).user;
-    } catch { /* сервер недоступен — покажем вход */ }
-    if (!me) { show("auth"); return; }
+    } catch { /* сервер недоступен — работаем как гость */ }
+    state.me = me;
+    const params = new URLSearchParams(location.search);
+    if (!me) {
+      $("guest").hidden = false;
+      show("url");
+      focusUrl();
+      return;
+    }
     $("me").textContent = me.email;
     $("topnav").hidden = false;
     $("user").hidden = false;
     show("url");
 
-    const rid = new URLSearchParams(location.search).get("resubmit");
+    // Вернулись после входа или регистрации — восстанавливаем карточку и отправляем её
+    if (params.get("resume") === "1") {
+      history.replaceState(null, "", "/");
+      const draft = takeDraft();
+      if (draft && draft.data) {
+        restoreDraft(draft);
+        $("card-form").requestSubmit();
+        return;
+      }
+    }
+
+    const rid = params.get("resubmit");
     if (rid && /^\d+$/.test(rid)) {
       try {
         const resp = await fetch(`/account/api/requests/${rid}`);
